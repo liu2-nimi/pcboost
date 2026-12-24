@@ -47,6 +47,8 @@ namespace PCBoost
         private int _continuousNextAt;
         private int _continuousLastSecond = -1;
         private int _deepCleanStartTick;
+        private bool _deepCleanRunning;
+        private bool _deepCleanPending;
 
         public MainForm()
         {
@@ -95,7 +97,7 @@ namespace PCBoost
 
             MakeLabel("给电脑减减负", 8.8f, FontStyle.Regular, Theme.TextSecondary,
                 R(22, 64, 170, 20), ContentAlignment.MiddleCenter);
-            MakeLabel("无广告 · 无捆绑 · 免安装", 7.2f, FontStyle.Regular, Theme.TextMuted,
+            MakeLabel("无广告 · 无捆绑", 7.2f, FontStyle.Regular, Theme.TextMuted,
                 R(22, 190, 170, 18), ContentAlignment.MiddleCenter);
 
             _boostButton = new BoostButton();
@@ -447,6 +449,11 @@ namespace PCBoost
         private void ContinuousModeChanged()
         {
             if (_closing) return;
+            if (_deepCleanRunning)
+            {
+                _continuousToggle.Checked = _continuousOn;
+                return;
+            }
             bool desired = _continuousToggle.Checked;
             if (_continuousOn == desired) return;
             _continuousOn = desired;
@@ -603,17 +610,29 @@ namespace PCBoost
 
         private void BeginDeepClean()
         {
-            if (_running || _closing) return;
+            if (_closing || IsDisposed || _deepCleanRunning) return;
+            if (_running)
+            {
+                _deepCleanPending = true;
+                _detailLine2.ForeColor = Theme.Warning;
+                _detailLine2.Text = "已排队 · 本轮结束后开始深度清洁";
+                _detailLine2.AccessibleDescription = _detailLine2.Text;
+                SetStatus("本轮完成后自动开始深度清洁…", Theme.Warning);
+                return;
+            }
+            _deepCleanPending = false;
+            StartDeepCleanNow();
+        }
+
+        private void StartDeepCleanNow()
+        {
+            if (_running || _closing || IsDisposed || _deepCleanRunning) return;
             _running = true;
+            _deepCleanRunning = true;
             _hasResult = false;
             _continuousCycle = false;
             _continuousNextAt = 0;
             _continuousLastSecond = -1;
-            if (_continuousOn)
-            {
-                _continuousOn = false;
-                _continuousToggle.Checked = false;
-            }
             _deepCleanStartTick = Environment.TickCount;
             _progress = 0.04f;
             _progressDisplay = 0f;
@@ -700,6 +719,7 @@ namespace PCBoost
                 _detailLine2.Text = "未关闭任何应用 · 可重新点击深度清洁或手动加速";
                 _detailLine2.AccessibleDescription = String.Empty;
                 SetStatus("已取消 · 没有关闭任何应用", Theme.TextSecondary);
+                ResumeContinuousAfterDeepClean();
                 _deepCleanButton.Focus();
                 return;
             }
@@ -741,6 +761,7 @@ namespace PCBoost
 
         private void EndDeepCleanUi()
         {
+            _deepCleanRunning = false;
             _running = false;
             _boostButton.Busy = false;
             _boostButton.Enabled = true;
@@ -762,13 +783,13 @@ namespace PCBoost
             _detailLine2.Text = "没有找到无可见窗口的非系统应用 · 系统进程未动";
             _detailLine2.AccessibleDescription = String.Empty;
             SetStatus("深度清洁完成 · 无需关闭", Theme.Accent);
+            ResumeContinuousAfterDeepClean();
             _deepCleanButton.Focus();
         }
 
         private void AbortDeepClean(Exception error)
         {
             if (_closing || IsDisposed) return;
-            EndDeepCleanUi();
             _hasResult = false;
             _progress = 0f;
             _progressDisplay = 0f;
@@ -779,7 +800,6 @@ namespace PCBoost
             _detailLine2.Text = "深度清洁检查失败 · " + (error != null ? error.Message : "未知错误");
             _detailLine2.AccessibleDescription = _detailLine2.Text;
             SetStatus("深度清洁检查失败，请重试", Theme.Danger);
-            _deepCleanButton.Focus();
             try
             {
                 MessageBox.Show(this,
@@ -787,12 +807,14 @@ namespace PCBoost
                     "一键加速", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (Exception) { }
+            EndDeepCleanUi();
+            ResumeContinuousAfterDeepClean();
+            _deepCleanButton.Focus();
         }
 
         private void FinishDeepClean(ProcessCleanupResult result, Exception error)
         {
             if (_closing || IsDisposed) return;
-            EndDeepCleanUi();
             if (error != null || result == null)
             {
                 _hasResult = false;
@@ -813,9 +835,13 @@ namespace PCBoost
                         "一键加速", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 catch (Exception) { }
+                EndDeepCleanUi();
+                ResumeContinuousAfterDeepClean();
+                _deepCleanButton.Focus();
                 return;
             }
 
+            EndDeepCleanUi();
             _hasResult = true;
             _progress = 1f;
             _lastMemoryPoll = Environment.TickCount;
@@ -831,7 +857,30 @@ namespace PCBoost
             string seconds = (Math.Max(0, unchecked(Environment.TickCount - _deepCleanStartTick)) / 1000.0)
                 .ToString("0.0", CultureInfo.InvariantCulture);
             SetStatus("深度清洁完成 · 用时 " + seconds + " 秒", Theme.Accent);
+            ResumeContinuousAfterDeepClean();
             _deepCleanButton.Focus();
+        }
+
+        private void QueuePendingDeepClean()
+        {
+            if (!_deepCleanPending || _closing || IsDisposed) return;
+            try { BeginInvoke(new Action(StartPendingDeepClean)); }
+            catch (InvalidOperationException) { }
+        }
+
+        private void StartPendingDeepClean()
+        {
+            if (_closing || IsDisposed || !_deepCleanPending || _running) return;
+            _deepCleanPending = false;
+            StartDeepCleanNow();
+        }
+
+        private void ResumeContinuousAfterDeepClean()
+        {
+            if (!_continuousOn) return;
+            _continuousCycle = false;
+            _continuousNextAt = unchecked(Environment.TickCount + ContinuousIntervalMs);
+            _continuousLastSecond = -1;
         }
 
         private static string BuildDeepCleanPrompt(List<IdleProcessInfo> candidates)
@@ -993,6 +1042,7 @@ namespace PCBoost
                     _detailLine2.ForeColor = Theme.Danger;
                     _detailLine2.Text = "本轮整理失败 · " + (error != null ? error.Message : "未知错误");
                     _detailLine2.AccessibleDescription = _detailLine2.Text;
+                    QueuePendingDeepClean();
                     return;
                 }
                 SetStatus("加速中断，请重试", Theme.Danger);
@@ -1001,6 +1051,7 @@ namespace PCBoost
                 MessageBox.Show(this,
                     "未能完成加速：\n" + (error != null ? error.Message : "未知错误"),
                     "一键加速", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                QueuePendingDeepClean();
                 return;
             }
 
@@ -1043,6 +1094,7 @@ namespace PCBoost
                 SetStatus("加速完成 · 用时 " + seconds + " 秒", Theme.Accent);
                 _boostButton.Focus();
             }
+            QueuePendingDeepClean();
         }
 
         private static string BuildProcessResultAccessibility(ProcessCleanupResult processResult)
