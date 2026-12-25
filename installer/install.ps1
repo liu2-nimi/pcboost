@@ -1,4 +1,4 @@
-# PCBoost per-user installer (runs from the IExpress payload folder).
+﻿# PCBoost per-user installer (runs from the IExpress payload folder).
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $testMode = [bool]$env:PCBOOST_INSTALL_DIR
