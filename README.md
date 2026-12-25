@@ -9,9 +9,9 @@ English README: [README.en.md](README.en.md)
 ## 下载与安装
 
 - GitHub 发布页：<https://github.com/liu2-nimi/pcboost/releases/latest>
-- **Windows 安装包（推荐）**：[PCBoost-Installer-1.0.0.zip](https://github.com/liu2-nimi/pcboost/releases/download/v1.0.0/PCBoost-Installer-1.0.0.zip)。下载并解压，双击 `install.cmd`：安装到当前用户的 `%LOCALAPPDATA%\Programs\PCBoost`（**不需要管理员权限**），自动创建桌面和开始菜单快捷方式并启动，并登记到系统“设置 → 应用”的卸载列表。开始菜单里有“一键加速”和“卸载 一键加速”。安装脚本源码在 [installer/](installer/)，可直接审阅；若 Windows 对未签名脚本弹安全提示，若介意请改用下面的便携版。
-- **便携版（压缩包）**：[PCBoost-Portable-1.0.0.zip](https://github.com/liu2-nimi/pcboost/releases/download/v1.0.0/PCBoost-Portable-1.0.0.zip)。下载并解压后直接运行 `一键加速.exe`，不写注册表、不创建快捷方式。
-- 文件校验：[SHA256SUMS.txt](https://github.com/liu2-nimi/pcboost/releases/download/v1.0.0/SHA256SUMS.txt)。
+- **Windows 安装包（推荐）**：[PCBoost-Installer-1.1.0.zip](https://github.com/liu2-nimi/pcboost/releases/download/v1.1.0/PCBoost-Installer-1.1.0.zip)。下载并解压，双击 `install.cmd`：安装到当前用户的 `%LOCALAPPDATA%\Programs\PCBoost`（**不需要管理员权限**），自动创建桌面和开始菜单快捷方式并启动，并登记到系统“设置 → 应用”的卸载列表。开始菜单里有“一键加速”和“卸载 一键加速”。安装脚本源码在 [installer/](installer/)，可直接审阅；若 Windows 对未签名脚本弹安全提示，若介意请改用下面的便携版。
+- **便携版（压缩包）**：[PCBoost-Portable-1.1.0.zip](https://github.com/liu2-nimi/pcboost/releases/download/v1.1.0/PCBoost-Portable-1.1.0.zip)。下载并解压后直接运行 `一键加速.exe`，不写注册表、不创建快捷方式。
+- 文件校验：[SHA256SUMS.txt](https://github.com/liu2-nimi/pcboost/releases/download/v1.1.0/SHA256SUMS.txt)。
 
 ### 首次运行的“未知发布者”提示
 
@@ -19,7 +19,7 @@ English README: [README.en.md](README.en.md)
 
 1. 用发布页 `SHA256SUMS.txt` 核对下载的 ZIP 的 SHA-256；
 2. 在 ZIP 文件上右键 → 属性 → 勾选“解除锁定” → 确定，然后再解压运行；
-3. 或 PowerShell 中执行 `Unblock-File .\PCBoost-Portable-1.0.0.zip`（或安装包 ZIP）。安装脚本在复制完成后也会对 `%LOCALAPPDATA%\Programs\PCBoost` 里的文件执行 `Unblock-File`，所以用安装包后以后启动不会再弹。
+3. 或 PowerShell 中执行 `Unblock-File .\PCBoost-Portable-1.1.0.zip`（或安装包 ZIP）。安装脚本在复制完成后也会对 `%LOCALAPPDATA%\Programs\PCBoost` 里的文件执行 `Unblock-File`，所以用安装包后以后启动不会再弹。
 
 ## 使用
 

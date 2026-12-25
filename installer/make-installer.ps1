@@ -4,8 +4,8 @@ $distExe = Join-Path $root 'dist\一键加速.exe'
 $readme = Join-Path $root 'README.md'
 $release = Join-Path $root 'release'
 $stage = Join-Path ([IO.Path]::GetTempPath()) 'pcboost-setup-build'
-$installerName = 'PCBoost-Installer-1.0.0.zip'
-$portableName = 'PCBoost-Portable-1.0.0.zip'
+$installerName = 'PCBoost-Installer-1.1.0.zip'
+$portableName = 'PCBoost-Portable-1.1.0.zip'
 
 if (-not (Test-Path -LiteralPath $distExe)) { throw "Missing built EXE: $distExe" }
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
@@ -18,7 +18,7 @@ function Copy-WithBom([string]$Source, [string]$Destination) {
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$portableDir = Join-Path $stage 'portable\PCBoost-Portable-1.0.0'
+$portableDir = Join-Path $stage 'portable\PCBoost-Portable-1.1.0'
 New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
 Copy-Item -LiteralPath $distExe -Destination (Join-Path $portableDir '一键加速.exe') -Force
 Copy-Item -LiteralPath $readme -Destination (Join-Path $portableDir 'README.md') -Force
@@ -27,7 +27,7 @@ if (Test-Path -LiteralPath $portableZip) { Remove-Item -LiteralPath $portableZip
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $portableDir, $portableZip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 
-$installerDir = Join-Path $stage 'installer\PCBoost-Installer-1.0.0'
+$installerDir = Join-Path $stage 'installer\PCBoost-Installer-1.1.0'
 New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
 Copy-Item -LiteralPath $distExe -Destination (Join-Path $installerDir 'PCBoost.exe') -Force
 Copy-Item -LiteralPath $readme -Destination (Join-Path $installerDir 'README.md') -Force
@@ -39,7 +39,7 @@ if (Test-Path -LiteralPath $installerZip) { Remove-Item -LiteralPath $installerZ
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $installerDir, $installerZip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 
-$legacySetup = Join-Path $release 'PCBoost-Setup-1.0.0.exe'
+$legacySetup = Join-Path $release 'PCBoost-Setup-1.1.0.exe'
 if (Test-Path -LiteralPath $legacySetup) { Remove-Item -LiteralPath $legacySetup -Force }
 
 $lines = @()

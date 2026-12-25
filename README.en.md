@@ -6,12 +6,12 @@ A compact Windows 10/11 memory accelerator. One portable EXE, no administrator r
 
 ## Download
 
-- [PCBoost-Installer-1.0.0.zip](https://github.com/liu2-nimi/pcboost/releases/download/v1.0.0/PCBoost-Installer-1.0.0.zip) — recommended. Unzip, then double-click `install.cmd`. It installs per-user to `%LOCALAPPDATA%\Programs\PCBoost` (no admin required), creates desktop/Start Menu shortcuts, registers an Apps & Features entry, and starts the app.
-- [PCBoost-Portable-1.0.0.zip](https://github.com/liu2-nimi/pcboost/releases/download/v1.0.0/PCBoost-Portable-1.0.0.zip) — unzip and run `一键加速.exe` directly. No registry entries or shortcuts.
-- [SHA256SUMS.txt](https://github.com/liu2-nimi/pcboost/releases/download/v1.0.0/SHA256SUMS.txt) — package checksums.
+- [PCBoost-Installer-1.1.0.zip](https://github.com/liu2-nimi/pcboost/releases/download/v1.1.0/PCBoost-Installer-1.1.0.zip) — recommended. Unzip, then double-click `install.cmd`. It installs per-user to `%LOCALAPPDATA%\Programs\PCBoost` (no admin required), creates desktop/Start Menu shortcuts, registers an Apps & Features entry, and starts the app.
+- [PCBoost-Portable-1.1.0.zip](https://github.com/liu2-nimi/pcboost/releases/download/v1.1.0/PCBoost-Portable-1.1.0.zip) — unzip and run `一键加速.exe` directly. No registry entries or shortcuts.
+- [SHA256SUMS.txt](https://github.com/liu2-nimi/pcboost/releases/download/v1.1.0/SHA256SUMS.txt) — package checksums.
 - [Releases](https://github.com/liu2-nimi/pcboost/releases) · [Changelog](CHANGELOG.md) · [Comparison with similar GitHub projects](GITHUB_COMPARISON.md)
 
-The packages are not Authenticode-signed, so Windows may show “Unknown publisher” for a downloaded ZIP or EXE. Verify the SHA-256, then right-click the ZIP → Properties → check **Unblock** before extracting (or run `Unblock-File .\PCBoost-Installer-1.0.0.zip`). The installer also unblocks the copied files.
+The packages are not Authenticode-signed, so Windows may show “Unknown publisher” for a downloaded ZIP or EXE. Verify the SHA-256, then right-click the ZIP → Properties → check **Unblock** before extracting (or run `Unblock-File .\PCBoost-Installer-1.1.0.zip`). The installer also unblocks the copied files.
 
 ## Features
 

@@ -1,10 +1,13 @@
 # Changelog
 
-## v1.0.0 — 2026-12-25
+## v1.1.0 — 2026-12-25
 
-The GitHub release is updated in place under tag `v1.0.0`.
+- Reissued with versioned package names (`PCBoost-Installer-1.1.0.zip`, `PCBoost-Portable-1.1.0.zip`) and a new release tag so browsers do not reuse an old cached 1.0.0 download. Code payload is unchanged from the 20:54 build (`CDBCC46CBE0F51193A93D4238EEB2F1B70033FE8972A41EBB9E8A41B7D68F320`).
+- Current downloads: https://github.com/liu2-nimi/pcboost/releases/tag/v1.1.0
 
-### Latest build — 2026-12-25 20:54 (113,664 bytes)
+## v1.0.0 — 2026-12-25 (superseded)
+
+### 2026-12-25 20:54 build (also included in v1.1.0, 113,664 bytes)
 
 - Added **Settings**: a top-bar button opens “清理设置” with a “do not close” process exclusion list and an auto-guard period in minutes. Settings are stored in `%APPDATA%\PCBoost\settings.ini`; exclusions apply to Boost, Deep Clean, Continuous Optimize, and Plus, without overriding the built-in protected list.
 - Added `--every N` (1–1440 minutes) and `--auto` periodic guard; when omitted, the interval from Settings is used (`0` disables it). NDJSON trigger source is `every`.
