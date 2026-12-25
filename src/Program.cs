@@ -9,35 +9,24 @@ namespace PCBoost
 {
     internal static class Program
     {
-        [DllImport("kernel32.dll")]
-        private static extern IntPtr GetConsoleWindow();
-
-        [DllImport("kernel32.dll")]
-        private static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
-
-        [DllImport("user32.dll")]
-        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool AttachConsole(uint dwProcessId);
 
         [STAThread]
         private static int Main(string[] args)
         {
             if (args != null && args.Length > 0)
             {
+                try { AttachConsole(0xFFFFFFFFu); } catch { }
                 try
                 {
                     UTF8Encoding utf8 = new UTF8Encoding(false);
-                    if (Console.IsOutputRedirected)
-                    {
-                        StreamWriter stdout = new StreamWriter(Console.OpenStandardOutput(), utf8);
-                        stdout.AutoFlush = true;
-                        Console.SetOut(stdout);
-                    }
-                    if (Console.IsErrorRedirected)
-                    {
-                        StreamWriter stderr = new StreamWriter(Console.OpenStandardError(), utf8);
-                        stderr.AutoFlush = true;
-                        Console.SetError(stderr);
-                    }
+                    StreamWriter stdout = new StreamWriter(Console.OpenStandardOutput(), utf8);
+                    stdout.AutoFlush = true;
+                    Console.SetOut(stdout);
+                    StreamWriter stderr = new StreamWriter(Console.OpenStandardError(), utf8);
+                    stderr.AutoFlush = true;
+                    Console.SetError(stderr);
                 }
                 catch { }
             }
@@ -105,7 +94,6 @@ namespace PCBoost
                 try
                 {
                     AutoBoostPolicy policy = new AutoBoostPolicy(threshold, 3, TimeSpan.FromMinutes(cooldownMinutes));
-                    HideOwnConsole();
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                     AutoGuardContext guard = new AutoGuardContext(policy, intervalSeconds * 1000, json);
@@ -124,7 +112,6 @@ namespace PCBoost
                 return 2;
             }
 
-            HideOwnConsole();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
@@ -147,19 +134,6 @@ namespace PCBoost
             }
             index++;
             return true;
-        }
-
-        private static void HideOwnConsole()
-        {
-            try
-            {
-                IntPtr window = GetConsoleWindow();
-                if (window == IntPtr.Zero) return;
-                uint[] processes = new uint[4];
-                uint count = GetConsoleProcessList(processes, (uint)processes.Length);
-                if (count == 1) ShowWindow(window, 0);
-            }
-            catch { }
         }
 
         private static int RunCli(bool json)

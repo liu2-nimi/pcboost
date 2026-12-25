@@ -1,4 +1,4 @@
-﻿# PCBoost per-user installer (runs from the IExpress payload folder).
+# PCBoost per-user installer (runs from the IExpress payload folder).
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $testMode = [bool]$env:PCBOOST_INSTALL_DIR
@@ -30,6 +30,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $scriptDir 'PCBoost.exe') -Destination $targetExe -Force
     Copy-Item -LiteralPath (Join-Path $scriptDir 'README.md') -Destination (Join-Path $installDir 'README.md') -Force
     Copy-Item -LiteralPath (Join-Path $scriptDir 'uninstall.ps1') -Destination (Join-Path $installDir 'uninstall.ps1') -Force
+    try { Get-ChildItem -LiteralPath $installDir -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch { }
 
     if (-not $noLeftovers) {
         $shell = New-Object -ComObject WScript.Shell

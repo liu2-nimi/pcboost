@@ -30,7 +30,7 @@ $sources = @(
 
 $compilerArgs = @(
     '/nologo',
-    '/target:exe',
+    '/target:winexe',
     '/optimize+',
     '/platform:anycpu',
     '/langversion:5',

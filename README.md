@@ -11,6 +11,14 @@ Windows 10/11 桌面小工具，单文件便携、默认不需要管理员权限
 - **便携版（压缩包）**：[PCBoost-Portable-1.0.0.zip](https://github.com/liu2-nimi/pcboost/releases/download/v1.0.0/PCBoost-Portable-1.0.0.zip)。下载并解压后直接运行 `一键加速.exe`，不写注册表、不创建快捷方式。
 - 文件校验：[SHA256SUMS.txt](https://github.com/liu2-nimi/pcboost/releases/download/v1.0.0/SHA256SUMS.txt)。
 
+### 首次运行的“未知发布者”提示
+
+当前发布包没有用商业代码签名证书签名，所以从浏览器下载的 ZIP 会被 Windows 打上“来自其他电脑/附件”标记（Mark of the Web）。首次运行 `install.cmd` 或便携版 `一键加速.exe` 时，系统可能弹出“未知发布者”并要求点“运行”。这是 Windows SmartScreen/附件安全提示，不是本程序自己弹的窗；只有对 exe/安装脚本做 Authenticode 签名才能彻底去掉首次提示。可用下面的办法先解除锁定：
+
+1. 用发布页 `SHA256SUMS.txt` 核对下载的 ZIP 的 SHA-256；
+2. 在 ZIP 文件上右键 → 属性 → 勾选“解除锁定” → 确定，然后再解压运行；
+3. 或 PowerShell 中执行 `Unblock-File .\PCBoost-Portable-1.0.0.zip`（或安装包 ZIP）。安装脚本在复制完成后也会对 `%LOCALAPPDATA%\Programs\PCBoost` 里的文件执行 `Unblock-File`，所以用安装包后以后启动不会再弹。
+
 ## 使用
 
 双击 `dist\一键加速.exe`，点 **一键加速**（或按回车）。想放桌面：右键该 exe → 显示更多选项 → 发送到 → 桌面快捷方式。
@@ -96,13 +104,13 @@ Windows 10/11 桌面小工具，单文件便携、默认不需要管理员权限
 ## 已验证
 
 - **自动化测试：94 项全过**（`RESULT passed=94 failed=0`）。覆盖：临时文件/链接安全边界、内存读取、工作集整理、DNS 刷新、完整流程；进程关闭策略的 14 项边界（可见窗口、其他用户/会话、年龄、CPU、内存大小、系统 PID、保护名单等）；扫描候选均满足年龄/大小阈值；用无窗口 `ping` 子进程验证“新进程被公开关闭逻辑拒绝、启动时间不匹配被拒绝、核对通过后由清理器关闭”；**自动守护策略 21 项**（85%/3 次/10 分钟边界、阈值包含 100、连续计数、未达标中断重置、冷却抑制、冷却后重新计满才触发、时钟回拨按冷却处理、非法参数拒绝）；**深度清洁 21 项**（14 项策略边界：可见窗口/异用户/异会话/自身/PID 4/受保护名/Windows 目录/空路径等一律拒绝；真实无窗口非系统 dummy 的扫描发现、错误启动时间拒绝、Windows 目录进程拒绝、核对后成功关闭）；**管理员 Plus 11 项**（Plus 深度清洁策略：允许其他交互会话、拒绝会话 0 服务、可见窗口/受保护名/本程序/Windows 目录/自身/PID 4/空路径一律拒绝；`AdminMode.IsElevated` 与 Windows 角色一致；非管理员时 `AdminMemoryEngine.Run` 为不执行任何操作的 no-op）。测试见 `tests\EngineTests.cs`，运行 `test.ps1`。
-- **命令行与自动守护集成检查：21 项全过**（`test-auto.ps1`，`RESULT auto_checks_failed=0`）。`--help` 退出码 0 且中文输出正常；`--json` 单独 → 2；未知参数 / `--boost --auto` / 无 `--auto` 的 `--threshold` / 阈值越界 / 间隔越界 → 2；`--boost --json` → 0，JSON 可解析，`ok=true`、`mode=safe-cli`、`processes_closed=0`、`dns_flushed=true`；`--auto --json --threshold 1 --interval 1 --cooldown 1` 真实启动后收到 `guard_started`（`hotkey_registered=true`、`threshold=1`、`consecutive=3`、`interval_ms=1000`、`cooldown_s=60`）→ 三次采样触发 `boost_started(source=auto)` → `boost_finished(ok=true, dns_flushed=true)`（最终构建本轮 `before_pct=30`、`after_pct=30`、整理 190,640,128 字节、`elapsed_ms=84`）。
+- **命令行与自动守护集成检查：21 项全过**（`test-auto.ps1`，`RESULT auto_checks_failed=0`）。`--help` 退出码 0 且中文输出正常；`--json` 单独 → 2；未知参数 / `--boost --auto` / 无 `--auto` 的 `--threshold` / 阈值越界 / 间隔越界 → 2；`--boost --json` → 0，JSON 可解析，`ok=true`、`mode=safe-cli`、`processes_closed=0`、`dns_flushed=true`；`--auto --json --threshold 1 --interval 1 --cooldown 1` 真实启动后收到 `guard_started`（`hotkey_registered=true`、`threshold=1`、`consecutive=3`、`interval_ms=1000`、`cooldown_s=60`）→ 三次采样触发 `boost_started(source=auto)` → `boost_finished(ok=true, dns_flushed=true)`（最终构建本轮 `before_pct=38`、`after_pct=38`、整理 163,930,112 字节、`elapsed_ms=67`）。
 - **全局热键路径实测**（`test-hotkey.ps1`）：`--auto --json --threshold 100 --interval 1 --cooldown 1` 启动后，向守护进程隐藏窗口投递 `WM_HOTKEY`（模拟系统热键消息）→ 日志出现 `boost_started(source=hotkey)` → `boost_finished(ok=true)`。真实按键之外的消息路径已验证；热键注册返回 `true`。
-- GUI 同样从最终构建启动，窗口 1120×520，无控制台窗口残留；普通模式不创建托盘、不注册热键。
+- **2026-12-25 19:32 修复后验证**：可执行程序已改为 Windows GUI 子系统（`/target:winexe`）；CUA 启动后只列出唯一主窗口 `一键加速 1120×520`，不再出现黑色控制台窗口（之前用 `getApp` 会多出一个标题为完整 exe 路径的控制台窗）。CLI 在重定向管道下仍正常（`test-auto.ps1` 21 项全过）。切换管理员模式改为后台线程请求 UAC：界面先显示“正在请求管理员授权…”，禁用相关按钮/开关，取消授权或失败后恢复原开关和状态，不再在 UI 线程同步卡住（真实 UAC 弹窗的取消回退路径未在本会话自动点击实测，以免触发安全桌面）。普通模式不创建托盘、不注册热键。
 - **界面实测**（真实 2880×1800、200% 缩放，窗口 1120×520，逻辑 560×260，宽高比 2.154:1）：标题/副标题、左侧“一键加速”按钮与说明、右侧状态/结果面板、顶栏“深度清洁”和“持续优化”、左下角“管理员模式”开关、底部两行说明、右上最小化/关闭和圆角均完整显示；可访问性树中的按钮、CheckBox 均可操作。截图 `artifacts\ui-ready.png`（普通模式就绪）和 `artifacts\ui-continuous.png`（持续优化运行中，管理员开关因防冲突暂时禁用）来自最终构建。管理员模式打开后的 Plus 界面和跨账户扫描等真实提权效果尚未在本会话中截图实测。
 - **持续优化实测**：最终构建中打开“持续优化”开关后，状态显示“持续优化中 · 下次 1 秒后”；继续观察出现“正在加速…”“第 2 轮 · 仅安全整理，不关闭进程”，说明 1 秒自动循环生效；关闭开关并等当前轮完成后不再自动触发（此前 60 秒版本的同一路径已完整验证关闭后停止，1 秒版靠同一状态机）。
 - **深度清洁不打断持续优化实测**（上一构建 89,088 字节）：在“持续优化”开启并弹出深度清洁确认框时，主界面暂时禁用防冲突，但“持续优化”仍为选中（`Toggle=true`）；点“否”取消后立即恢复“持续优化中 · 下次 1 秒后”。另在“正在加速…”一轮进行中点击“深度清洁”，本轮结束后自动弹出深度清洁确认框，期间“持续优化”仍为 true；再次点“否”后自动继续循环到第 8 轮。测试中未确认关闭任何进程。
-- **最终构建重跑**：`test-auto.ps1` 通过（`auto_checks_failed=0`，本轮自动触发 `before_pct=30 after_pct=30 trimmed_bytes=190640128 elapsed_ms=84`、热键注册为 true、NDJSON 三类事件齐全）；`test-hotkey.ps1` 通过（`PASS? True sent=7 events=3 hotkey_registered=True`）。深度清洁未在真机确认框点“是”（那会结束当前用户的多个无窗口应用），确认框/取消路径和引擎由上面的策略与 dummy 测试覆盖。
+- **最终构建重跑**：`test-auto.ps1` 通过（`auto_checks_failed=0`，本轮自动触发 `before_pct=38 after_pct=38 trimmed_bytes=163930112 elapsed_ms=67`、热键注册为 true、NDJSON 三类事件齐全）；`test-hotkey.ps1` 通过（`PASS? True sent=7 events=3 hotkey_registered=True`）。深度清洁未在真机确认框点“是”（那会结束当前用户的多个无窗口应用），确认框/取消路径和引擎由上面的策略与 dummy 测试覆盖。
 - 当前比例版本点击实测：**加速完成 · 用时 1.4 秒，内存 70% → 70%，工作集整理 351.18 MB，未关闭进程，临时文件 0 B，DNS 已刷新**。此前同一流程真机验证中，有候选时会弹出“确认关闭空闲后台进程”框；确认的一次结果为：2.1 秒、71% → 66%、整理 1.18 GB、关闭 1 个空闲进程（WeChatAppEx）、临时文件 0 B、DNS 已刷新。数字具有瞬时性。
 - 本机多轮实测释放量差异较大（约 0.5–2.6 GB），数字具有瞬时性；请以上述边界为准。
 
@@ -124,4 +132,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\installer\make-install
 
 源码在 `src\`：`BoostEngine.cs`（内存/临时文件/DNS）、`AdminMode.cs`（UAC 提权、Plus 管理员内存接口与结果）、`AutoBoostPolicy.cs`（自动触发策略，纯逻辑可测）、`AutoGuard.cs`（托盘、热键、定时采样与 NDJSON 事件）、`ProcessJanitor.cs`（空闲进程与深度清洁的候选策略、复核和安全关闭；Plus 跨账户策略）、`MainForm.cs` / `Controls.cs` / `Theme.cs`（自绘界面）、`Native.cs`（Win32 接口）、`Program.cs`（GUI 入口、安全命令行模式、自动守护入口、控制台隐藏）。安装包由 `installer\make-installer.ps1` 生成（用 Windows 自带的 .NET ZipFile 打包，不依赖第三方工具）；安装逻辑源码在 `installer\`（`install.cmd` / `install.ps1` / `uninstall.ps1`）。这些 `.ps1` 含中文，必须保留 UTF-8 BOM 才能在 Windows PowerShell 5.1 下直接运行。重新生成图标用 `make-icon.ps1`。输出为 `dist\一键加速.exe`，发布产物在 `release\`。
 
-当前构建（2026-12-25）：`dist\一键加速.exe`，101,376 字节；SHA-256 `F7207E02B5FD47F100A2F21F7696ECD83B6D10FF4D1AF995C521A871F7A507B4`。
+当前构建（2026-12-25 19:32，无黑窗 + 异步管理员模式切换）：`dist\一键加速.exe`，101,376 字节；SHA-256 `095FD66AA2B605E0612DD97255A0343157FBD7CD199F5774BFB83DB8A6DFD7EE`。

@@ -495,7 +495,7 @@ namespace PCBoost
         private void UpdateAdminToggleAvailability()
         {
             if (_adminToggle == null) return;
-            bool available = !_closing && !_running && !_deepCleanRunning && !_continuousOn;
+            bool available = !_closing && !_switchingAdmin && !_running && !_deepCleanRunning && !_continuousOn;
             if (_adminToggle.Enabled != available) _adminToggle.Enabled = available;
         }
 
@@ -512,32 +512,65 @@ namespace PCBoost
                 return;
             }
             _switchingAdmin = true;
-            try
+            _adminToggle.Enabled = false;
+            _boostButton.Enabled = false;
+            _deepCleanButton.Enabled = false;
+            _continuousToggle.Enabled = false;
+            SetStatus(desired ? "正在请求管理员授权…" : "正在切换回普通模式…", Theme.Accent);
+            Invalidate();
+
+            bool toAdmin = desired;
+            Thread worker = new Thread(delegate()
             {
                 int errorCode;
-                bool ok = desired
+                bool ok = toAdmin
                     ? AdminMode.TryRestartAsAdministrator(Application.ExecutablePath, out errorCode)
                     : AdminMode.TryRestartNormal(Application.ExecutablePath, out errorCode);
-                if (!ok)
+                try
                 {
-                    _adminToggle.Checked = _adminActive;
-                    string message = errorCode == 1223
-                        ? (desired ? "已取消管理员授权 · 保持普通模式" : "已取消退出管理员模式")
-                        : (desired ? "无法开启管理员模式 · 错误 " + errorCode : "无法退出管理员模式 · 错误 " + errorCode);
-                    SetStatus(message, Theme.Warning);
+                    if (IsDisposed || !IsHandleCreated) return;
+                    BeginInvoke(new Action<bool, int>(delegate(bool success, int code)
+                    {
+                        HandleAdminRestartResult(toAdmin, success, code);
+                    }));
                 }
-                else
+                catch { }
+            });
+            worker.IsBackground = true;
+            worker.Name = "AdminModeSwitch";
+            worker.Start();
+        }
+
+        private void HandleAdminRestartResult(bool toAdmin, bool success, int errorCode)
+        {
+            if (_closing) return;
+            _switchingAdmin = true;
+            try
+            {
+                if (success)
                 {
                     _closing = true;
                     _continuousOn = false;
                     _uiTimer.Stop();
                     Close();
+                    return;
                 }
+                _adminToggle.Checked = _adminActive;
+                _boostButton.Enabled = true;
+                _deepCleanButton.Enabled = true;
+                _continuousToggle.Enabled = true;
+                _adminToggle.Enabled = true;
+                string message = errorCode == 1223
+                    ? (toAdmin ? "已取消管理员授权 · 保持普通模式" : "已取消退出管理员模式")
+                    : (toAdmin ? "无法开启管理员模式 · 错误 " + errorCode : "无法退出管理员模式 · 错误 " + errorCode);
+                SetStatus(message, errorCode == 1223 ? Theme.Accent : Theme.Warning);
             }
             finally
             {
                 _switchingAdmin = false;
             }
+            UpdateAdminToggleAvailability();
+            Invalidate();
         }
 
         private void StartContinuousRun()
