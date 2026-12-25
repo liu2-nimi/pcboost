@@ -180,9 +180,9 @@ namespace PCBoost.Tests
             string windowsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                 "System32", "helper.exe");
             Check(ProcessJanitor.IsEligibleForDeepClean("helper", 5000, 100, 1, 1, true, false, appPath),
-                "deep clean accepts windowless non-system same-user process");
-            Check(!ProcessJanitor.IsEligibleForDeepClean("helper", 5000, 100, 1, 1, true, true, appPath),
-                "deep clean rejects visible-window process");
+                "deep clean accepts non-system same-user process");
+            Check(ProcessJanitor.IsEligibleForDeepClean("douyin", 5000, 100, 1, 1, true, true, appPath),
+                "deep clean accepts visible-window non-system app");
             Check(!ProcessJanitor.IsEligibleForDeepClean("helper", 5000, 100, 1, 1, false, false, appPath),
                 "deep clean rejects other-user process");
             Check(!ProcessJanitor.IsEligibleForDeepClean("helper", 5000, 100, 2, 1, true, false, appPath),
@@ -207,6 +207,10 @@ namespace PCBoost.Tests
                 "deep clean rejects empty process name");
             Check(ProcessJanitor.IsEligibleForDeepClean("helper.exe", 5000, 100, 1, 1, true, false, appPath),
                 "deep clean accepts .exe-suffixed non-system name");
+            string storeAppPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "WindowsApps", "SomeVendor.App", "helper.exe");
+            Check(!ProcessJanitor.IsEligibleForDeepClean("helper", 5000, 100, 1, 1, true, false, storeAppPath),
+                "deep clean rejects Windows Store app image");
         }
 
         private static void RunDeepCleanProcessChecks()
@@ -320,8 +324,8 @@ namespace PCBoost.Tests
                 "Plus deep clean accepts other-session interactive windowless app");
             Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 5000, 100, 0, false, appPath),
                 "Plus deep clean rejects session-0 services");
-            Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 5000, 100, 2, true, appPath),
-                "Plus deep clean rejects visible-window process");
+            Check(ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 5000, 100, 2, true, appPath),
+                "Plus deep clean accepts visible-window non-system app");
             Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("svchost", 5000, 100, 2, false, appPath),
                 "Plus deep clean rejects protected names even in interactive session");
             Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("deepseek harness", 5000, 100, 2, false, appPath),

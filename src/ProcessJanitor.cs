@@ -58,7 +58,7 @@ namespace PCBoost
                 "widgets", "textinputhost", "gamebar", "gamebarftserver",
                 "xboxgamebarwidgets", "taskmgr", "cmd", "powershell", "pwsh",
                 "windowsterminal", "wt", "bash", "wsl", "mmc", "regedit",
-                "pcboost", "一键加速", "deepseek harness", "shellhost"
+                "pcboost", "一键加速", "deepseek harness", "shellhost", "dsh-cua-windows"
             },
             StringComparer.OrdinalIgnoreCase);
 
@@ -217,10 +217,10 @@ namespace PCBoost
         }
 
         /// <summary>
-        /// Pure policy check for deep clean: every same-user, same-session process
-        /// without a visible window is eligible when its name is not protected and
-        /// its executable is outside the Windows directory. Age, CPU use and
-        /// working-set size do not matter.
+        /// Pure policy check for deep clean: every same-user, same-session
+        /// non-system application is eligible (whether its window is visible or not)
+        /// when its name is not protected and its executable is outside Windows.
+        /// Age, CPU use and working-set size do not matter.
         /// </summary>
         public static bool IsEligibleForDeepClean(string processName, int pid, int currentPid,
             int sessionId, int currentSessionId, bool sameUser, bool hasVisibleWindow,
@@ -228,7 +228,7 @@ namespace PCBoost
         {
             if (pid <= 4 || pid == currentPid) return false;
             if (sessionId != currentSessionId) return false;
-            if (!sameUser || hasVisibleWindow) return false;
+            if (!sameUser) return false;
             string name = NormalizeName(processName);
             if (name.Length == 0 || ProtectedNames.Contains(name)) return false;
             if (String.IsNullOrEmpty(imagePath)) return false;
@@ -237,14 +237,14 @@ namespace PCBoost
         }
 
         /// <summary>
-        /// Plus policy (admin only): any interactive-session process without a visible window,
-        /// not protected and running from outside the Windows directory. Session 0 services are
+        /// Plus policy (admin only): any interactive-session non-system application,
+        /// visible window or not, when not protected and running from outside Windows. Session 0 services are
         /// always rejected; other users are allowed only with the caller's admin token.
         /// </summary>
         public static bool IsEligibleForDeepCleanPlus(string processName, int pid, int currentPid,
             int sessionId, bool hasVisibleWindow, string imagePath)
         {
-            if (pid <= 4 || pid == currentPid || sessionId <= 0 || hasVisibleWindow) return false;
+            if (pid <= 4 || pid == currentPid || sessionId <= 0) return false;
             string name = NormalizeName(processName);
             if (name.Length == 0 || ProtectedNames.Contains(name)) return false;
             if (String.IsNullOrEmpty(imagePath)) return false;
@@ -262,7 +262,21 @@ namespace PCBoost
                 string fullWindows = Path.GetFullPath(windows).TrimEnd(
                     Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
                 string fullImage = Path.GetFullPath(imagePath);
-                return fullImage.StartsWith(fullWindows, StringComparison.OrdinalIgnoreCase);
+                if (fullImage.StartsWith(fullWindows, StringComparison.OrdinalIgnoreCase)) return true;
+                string[] programRoots = new string[]
+                {
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
+                };
+                for (int i = 0; i < programRoots.Length; i++)
+                {
+                    if (String.IsNullOrEmpty(programRoots[i])) continue;
+                    string storeApps = Path.GetFullPath(programRoots[i]).TrimEnd(
+                        Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
+                        Path.DirectorySeparatorChar + "WindowsApps" + Path.DirectorySeparatorChar;
+                    if (fullImage.StartsWith(storeApps, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                return false;
             }
             catch
             {
@@ -300,7 +314,7 @@ namespace PCBoost
                     try
                     {
                         int pid = process.Id;
-                        if (pid <= 4 || pid == selfPid || visible.Contains(pid)) continue;
+                        if (pid <= 4 || pid == selfPid) continue;
                         string name = NormalizeName(process.ProcessName);
                         if (name.Length == 0 || ProtectedNames.Contains(name)) continue;
 
@@ -496,8 +510,7 @@ namespace PCBoost
                 Process process = null;
                 try
                 {
-                    if (candidate.Pid <= 4 || candidate.Pid == selfPid ||
-                        GetVisibleWindowPids().Contains(candidate.Pid))
+                    if (candidate.Pid <= 4 || candidate.Pid == selfPid)
                     {
                         result.FailedNames.Add(displayName);
                         continue;
@@ -544,8 +557,7 @@ namespace PCBoost
                     }
 
                     DateTime startedUtc = process.StartTime.ToUniversalTime();
-                    if (startedUtc.Ticks != candidate.StartTicksUtc ||
-                        GetVisibleWindowPids().Contains(candidate.Pid))
+                    if (startedUtc.Ticks != candidate.StartTicksUtc)
                     {
                         result.FailedNames.Add(displayName);
                         continue;

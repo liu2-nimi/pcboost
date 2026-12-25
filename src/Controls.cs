@@ -516,7 +516,7 @@ namespace PCBoost
             UseMnemonic = false;
             AccessibleRole = AccessibleRole.PushButton;
             AccessibleName = "深度清洁";
-            AccessibleDescription = "列出并关闭所有无可见窗口的非系统应用（不会关闭系统进程）；关闭前会列出清单并请你确认";
+            AccessibleDescription = "列出并关闭除系统应用外的全部应用（含前台窗口；不会关闭系统进程）；关闭前会列出清单并请你确认";
         }
 
         public bool AdminPlus
@@ -530,8 +530,8 @@ namespace PCBoost
                 Text = label;
                 AccessibleName = label;
                 AccessibleDescription = value
-                    ? "管理员模式 Plus：跨所有交互会话列出无可见窗口的非系统应用（系统会话 0 和受保护进程除外）；默认否；确认并逐一复核后才关闭"
-                    : "列出并关闭所有无可见窗口的非系统应用（不会关闭系统进程）；关闭前会列出清单并请你确认";
+                    ? "管理员模式 Plus：跨所有交互会话列出非系统应用（系统会话 0 和受保护进程除外）；默认否；确认并逐一复核后才关闭"
+                    : "列出并关闭除系统应用外的全部应用（含前台窗口；不会关闭系统进程）；关闭前会列出清单并请你确认";
                 Invalidate();
             }
         }
@@ -751,6 +751,51 @@ namespace PCBoost
                 format.Alignment = StringAlignment.Center;
                 format.LineAlignment = StringAlignment.Center;
                 graphics.DrawString(label, _font, textBrush, new RectangleF(0, 0, Width, Height), format);
+            }
+        }
+    }
+
+    internal sealed class ProgressStrip : Control
+    {
+        private float _value;
+
+        public ProgressStrip()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            TabStop = false;
+            AccessibleRole = AccessibleRole.Indicator;
+            AccessibleName = "加速进度";
+        }
+
+        public float Value
+        {
+            get { return _value; }
+            set
+            {
+                float clamped = Math.Max(0f, Math.Min(1f, value));
+                if (Math.Abs(clamped - _value) < 0.0005f) return;
+                _value = clamped;
+                Invalidate();
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            Graphics graphics = pevent.Graphics;
+            MainForm form = Parent as MainForm;
+            if (form != null) form.PaintBackdropFor(this, graphics);
+            if (_value <= 0.005f) return;
+
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            float fillWidth = Math.Max(4f, Width * Math.Min(1f, _value));
+            RectangleF fill = new RectangleF(0f, 0f, fillWidth, Height);
+            using (GraphicsPath path = Theme.RoundedRect(fill, Height / 2f))
+            using (LinearGradientBrush brush = new LinearGradientBrush(fill,
+                Color.FromArgb(94, 234, 212), Color.FromArgb(56, 189, 248), 0f))
+            {
+                graphics.FillPath(brush, path);
             }
         }
     }

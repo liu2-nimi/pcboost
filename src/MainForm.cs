@@ -19,6 +19,9 @@ namespace PCBoost
 
         private readonly float _scale;
         private readonly List<Font> _ownedFonts = new List<Font>();
+        private Bitmap _backdropCache;
+        private int _backdropCacheWidth;
+        private int _backdropCacheHeight;
         private readonly BoostButton _boostButton;
         private readonly ContinuousToggle _continuousToggle;
         private readonly DeepCleanButton _deepCleanButton;
@@ -31,6 +34,7 @@ namespace PCBoost
         private readonly Label _detailLine1;
         private readonly Label _detailLine2;
         private readonly Label _footerLabel;
+        private readonly ProgressStrip _progressStrip;
         private readonly System.Windows.Forms.Timer _uiTimer;
 
         private MemoryInfo _memory = new MemoryInfo();
@@ -141,9 +145,15 @@ namespace PCBoost
             _detailLine2.AutoEllipsis = true;
 
             _footerLabel = MakeLabel(
-                "深度清洁：关闭所有无可见窗口的非系统应用 · 会先列出清单并请你确认\n" +
+                "深度清洁：关闭除系统应用外的全部应用（含前台/后台）· 会先列出清单并请你确认\n" +
                 "一键加速仅关闭符合条件的空闲进程（默认否）· 临时文件仅清理 24 小时前",
                 7.2f, FontStyle.Regular, Theme.TextMuted, R(22, 224, 516, 30), ContentAlignment.MiddleCenter);
+
+            _progressStrip = new ProgressStrip();
+            _progressStrip.Bounds = R(226, 186, 290, 4);
+            _progressStrip.TabIndex = 6;
+            _progressStrip.Value = _progressDisplay;
+            Controls.Add(_progressStrip);
 
             MouseDown += BeginWindowDrag;
             _titleLabel.MouseDown += BeginWindowDrag;
@@ -222,6 +232,11 @@ namespace PCBoost
             if (disposing)
             {
                 if (_uiTimer != null) _uiTimer.Dispose();
+                if (_backdropCache != null)
+                {
+                    _backdropCache.Dispose();
+                    _backdropCache = null;
+                }
                 for (int i = 0; i < _ownedFonts.Count; i++) _ownedFonts[i].Dispose();
                 _ownedFonts.Clear();
             }
@@ -274,6 +289,16 @@ namespace PCBoost
 
         internal void PaintBackdropFor(Control child, Graphics graphics)
         {
+            EnsureBackdropCache();
+            if (_backdropCache != null &&
+                child.Left >= 0 && child.Top >= 0 &&
+                child.Right <= _backdropCacheWidth && child.Bottom <= _backdropCacheHeight)
+            {
+                Rectangle destination = new Rectangle(0, 0, child.Width, child.Height);
+                Rectangle source = new Rectangle(child.Left, child.Top, child.Width, child.Height);
+                graphics.DrawImage(_backdropCache, destination, source, GraphicsUnit.Pixel);
+                return;
+            }
             GraphicsState state = graphics.Save();
             try
             {
@@ -313,78 +338,119 @@ namespace PCBoost
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             Graphics graphics = e.Graphics;
-            GraphicsState canvasState = graphics.Save();
-            try
+            EnsureBackdropCache();
+            if (_backdropCache != null)
             {
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                graphics.ScaleTransform(_scale, _scale);
-
-                RectangleF full = new RectangleF(0, 0, LogicalWidth, LogicalHeight);
-                using (LinearGradientBrush backdrop = new LinearGradientBrush(full,
-                    Color.FromArgb(7, 14, 29), Color.FromArgb(13, 27, 48), 62f))
+                graphics.DrawImageUnscaled(_backdropCache, 0, 0);
+            }
+            else
+            {
+                GraphicsState fallbackState = graphics.Save();
+                try
                 {
-                    graphics.FillRectangle(backdrop, full);
+                    graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    graphics.ScaleTransform(_scale, _scale);
+                    DrawStaticBackdrop(graphics);
                 }
-
-                DrawGlow(graphics, 512f, 10f, 280f, Color.FromArgb(42, 34, 211, 238));
-                DrawGlow(graphics, 4f, 258f, 250f, Color.FromArgb(34, 59, 130, 246));
-                DrawGlow(graphics, 98f, 150f, 160f, Color.FromArgb(28, 20, 184, 166));
-                DrawGlow(graphics, 560f, 260f, 210f, Color.FromArgb(22, 56, 189, 248));
-                DrawGlow(graphics, 370f, 140f, 210f, Color.FromArgb(16, 34, 211, 238));
-
-                RectangleF logo = new RectangleF(22, 15, 34, 34);
-                using (GraphicsPath logoPath = Theme.RoundedRect(logo, 11f))
-                using (LinearGradientBrush logoBrush = new LinearGradientBrush(logo,
-                    Color.FromArgb(94, 234, 212), Color.FromArgb(56, 189, 248), 45f))
+                finally
                 {
-                    graphics.FillPath(logoBrush, logoPath);
-                }
-                Theme.DrawBolt(graphics, logo.X + logo.Width / 2f, logo.Y + logo.Height / 2f, 21.5f,
-                    Color.FromArgb(4, 24, 37));
-
-                RectangleF panel = new RectangleF(204, 60, 334, 152);
-                using (GraphicsPath panelPath = Theme.RoundedRect(panel, 20f))
-                {
-                    using (LinearGradientBrush panelBrush = new LinearGradientBrush(panel,
-                        Color.FromArgb(26, 255, 255, 255), Color.FromArgb(11, 255, 255, 255), 90f))
-                    {
-                        graphics.FillPath(panelBrush, panelPath);
-                    }
-                    using (Pen borderPen = new Pen(Color.FromArgb(32, 165, 205, 235), 1f))
-                    {
-                        graphics.DrawPath(borderPen, panelPath);
-                    }
-                }
-
-                RectangleF track = new RectangleF(226, 186, 290, 4);
-                using (GraphicsPath trackPath = Theme.RoundedRect(track, 2f))
-                using (SolidBrush trackBrush = new SolidBrush(Color.FromArgb(38, 255, 255, 255)))
-                {
-                    graphics.FillPath(trackBrush, trackPath);
-                }
-                if (_progressDisplay > 0.005f)
-                {
-                    float fillWidth = Math.Max(4f, 290f * Math.Min(1f, _progressDisplay));
-                    RectangleF fill = new RectangleF(226, 186, fillWidth, 4);
-                    using (GraphicsPath fillPath = Theme.RoundedRect(fill, 2f))
-                    using (LinearGradientBrush fillBrush = new LinearGradientBrush(fill,
-                        Color.FromArgb(94, 234, 212), Color.FromArgb(56, 189, 248), 0f))
-                    {
-                        graphics.FillPath(fillBrush, fillPath);
-                    }
-                }
-
-                using (GraphicsPath outlinePath = Theme.RoundedRect(
-                    new RectangleF(0.5f, 0.5f, LogicalWidth - 1f, LogicalHeight - 1f), 21.5f))
-                using (Pen outlinePen = new Pen(Color.FromArgb(64, 100, 154, 205), 1f))
-                {
-                    graphics.DrawPath(outlinePen, outlinePath);
+                    graphics.Restore(fallbackState);
                 }
             }
-            finally
+
+        }
+
+        private void EnsureBackdropCache()
+        {
+            int width = ClientSize.Width;
+            int height = ClientSize.Height;
+            if (width < 2 || height < 2) return;
+            if (_backdropCache != null && _backdropCacheWidth == width && _backdropCacheHeight == height) return;
+            Bitmap fresh = null;
+            try
             {
-                graphics.Restore(canvasState);
+                fresh = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (Graphics canvas = Graphics.FromImage(fresh))
+                {
+                    canvas.Clear(Color.FromArgb(8, 15, 30));
+                    GraphicsState state = canvas.Save();
+                    try
+                    {
+                        canvas.SmoothingMode = SmoothingMode.AntiAlias;
+                        canvas.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        canvas.ScaleTransform(_scale, _scale);
+                        DrawStaticBackdrop(canvas);
+                    }
+                    finally
+                    {
+                        canvas.Restore(state);
+                    }
+                }
+                Bitmap old = _backdropCache;
+                _backdropCache = fresh;
+                _backdropCacheWidth = width;
+                _backdropCacheHeight = height;
+                fresh = null;
+                if (old != null) old.Dispose();
+            }
+            catch
+            {
+                if (fresh != null) fresh.Dispose();
+            }
+        }
+
+        private void DrawStaticBackdrop(Graphics graphics)
+        {
+            RectangleF full = new RectangleF(0, 0, LogicalWidth, LogicalHeight);
+            using (LinearGradientBrush backdrop = new LinearGradientBrush(full,
+                Color.FromArgb(7, 14, 29), Color.FromArgb(13, 27, 48), 62f))
+            {
+                graphics.FillRectangle(backdrop, full);
+            }
+
+            DrawGlow(graphics, 512f, 10f, 280f, Color.FromArgb(42, 34, 211, 238));
+            DrawGlow(graphics, 4f, 258f, 250f, Color.FromArgb(34, 59, 130, 246));
+            DrawGlow(graphics, 98f, 150f, 160f, Color.FromArgb(28, 20, 184, 166));
+            DrawGlow(graphics, 560f, 260f, 210f, Color.FromArgb(22, 56, 189, 248));
+            DrawGlow(graphics, 370f, 140f, 210f, Color.FromArgb(16, 34, 211, 238));
+
+            RectangleF logo = new RectangleF(22, 15, 34, 34);
+            using (GraphicsPath logoPath = Theme.RoundedRect(logo, 11f))
+            using (LinearGradientBrush logoBrush = new LinearGradientBrush(logo,
+                Color.FromArgb(94, 234, 212), Color.FromArgb(56, 189, 248), 45f))
+            {
+                graphics.FillPath(logoBrush, logoPath);
+            }
+            Theme.DrawBolt(graphics, logo.X + logo.Width / 2f, logo.Y + logo.Height / 2f, 21.5f,
+                Color.FromArgb(4, 24, 37));
+
+            RectangleF panel = new RectangleF(204, 60, 334, 152);
+            using (GraphicsPath panelPath = Theme.RoundedRect(panel, 20f))
+            {
+                using (LinearGradientBrush panelBrush = new LinearGradientBrush(panel,
+                    Color.FromArgb(26, 255, 255, 255), Color.FromArgb(11, 255, 255, 255), 90f))
+                {
+                    graphics.FillPath(panelBrush, panelPath);
+                }
+                using (Pen borderPen = new Pen(Color.FromArgb(32, 165, 205, 235), 1f))
+                {
+                    graphics.DrawPath(borderPen, panelPath);
+                }
+            }
+
+            RectangleF track = new RectangleF(226, 186, 290, 4);
+            using (GraphicsPath trackPath = Theme.RoundedRect(track, 2f))
+            using (SolidBrush trackBrush = new SolidBrush(Color.FromArgb(38, 255, 255, 255)))
+            {
+                graphics.FillPath(trackBrush, trackPath);
+            }
+
+            using (GraphicsPath outlinePath = Theme.RoundedRect(
+                new RectangleF(0.5f, 0.5f, LogicalWidth - 1f, LogicalHeight - 1f), 21.5f))
+            using (Pen outlinePen = new Pen(Color.FromArgb(64, 100, 154, 205), 1f))
+            {
+                graphics.DrawPath(outlinePen, outlinePath);
             }
         }
 
@@ -450,14 +516,19 @@ namespace PCBoost
             }
 
             float progressDifference = _progress - _progressDisplay;
-            if (Math.Abs(progressDifference) > 0.001f)
+            bool canAnimate = Visible && WindowState != FormWindowState.Minimized;
+            if (canAnimate && Math.Abs(progressDifference) > 0.001f)
             {
                 _progressDisplay += progressDifference * 0.2f;
                 if (Math.Abs(_progress - _progressDisplay) < 0.004f) _progressDisplay = _progress;
-                Invalidate();
             }
+            else if (!canAnimate)
+            {
+                _progressDisplay = _progress;
+            }
+            _progressStrip.Value = _progressDisplay;
 
-            _boostButton.AdvanceAnimation();
+            if (canAnimate) _boostButton.AdvanceAnimation();
         }
 
         private void ContinuousModeChanged()
@@ -749,11 +820,11 @@ namespace PCBoost
             _detailLine1.ForeColor = Theme.TextSecondary;
             _detailLine2.ForeColor = Theme.TextMuted;
             _detailLine2.Text = _adminActive
-                ? "Plus：全账户无窗口非系统应用 · 系统进程不会动"
-                : "只针对无可见窗口的非系统应用 · 系统进程不会动";
+                ? "Plus：全账户非系统应用 · 系统进程不会动"
+                : "关闭所有非系统应用（含前台窗口）· 系统进程不会动";
             _detailLine2.AccessibleDescription = _adminActive
-                ? "Plus 管理员模式：正在扫描所有交互会话的无可见窗口非系统应用，找到后会列出并请你确认"
-                : "正在扫描无可见窗口的后台应用，找到后会列出并请你确认";
+                ? "Plus 管理员模式：正在扫描所有交互会话的非系统应用，找到后会列出并请你确认"
+                : "正在扫描所有非系统应用，找到后会列出并请你确认";
             SetStatus(_adminActive ? "正在检查后台应用（Plus）…" : "正在检查后台应用…", Theme.Warning);
             Invalidate();
 
@@ -891,8 +962,8 @@ namespace PCBoost
             _detailLine1.Text = BuildLiveMemoryText(_memory);
             _detailLine2.ForeColor = Theme.TextMuted;
             _detailLine2.Text = _adminActive
-                ? "Plus 已扫描全账户 · 没有找到无可见窗口的非系统应用"
-                : "没有找到无可见窗口的非系统应用 · 系统进程未动";
+                ? "Plus 已扫描全账户 · 没有找到可关闭的非系统应用"
+                : "没有找到可关闭的非系统应用 · 系统进程未动";
             _detailLine2.AccessibleDescription = String.Empty;
             SetStatus((_adminActive ? "深度清洁 Plus" : "深度清洁") + "完成 · 无需关闭", Theme.Accent);
             ResumeContinuousAfterDeepClean();
@@ -963,7 +1034,7 @@ namespace PCBoost
                 Theme.FormatBytes(result.WorkingSetBytesClosed);
             _detailLine2.ForeColor = result.FailedCount == 0 ? Theme.TextMuted : Theme.Warning;
             _detailLine2.Text = result.FailedCount == 0
-                ? (_adminActive ? "Plus 已扫描全账户 · 系统进程未动" : "系统进程未动 · 无可见窗口的非系统应用已清理")
+                ? (_adminActive ? "Plus 已扫描全账户 · 系统进程未动" : "系统进程未动 · 非系统应用已清理")
                 : "另有 " + result.FailedCount + " 个未能关闭 · 可重新深度清洁";
             _detailLine2.AccessibleDescription = BuildDeepCleanResultAccessibility(result);
             string seconds = (Math.Max(0, unchecked(Environment.TickCount - _deepCleanStartTick)) / 1000.0)
@@ -1018,8 +1089,8 @@ namespace PCBoost
 
             StringBuilder text = new StringBuilder();
             text.AppendLine(adminPlus
-                ? "深度清洁 Plus（管理员模式）将关闭以下所有无可见窗口的非系统应用（所有交互账户）："
-                : "深度清洁将关闭以下所有无可见窗口的非系统应用（当前账户）：");
+                ? "深度清洁 Plus（管理员模式）将关闭以下所有非系统应用（所有交互账户）："
+                : "深度清洁将关闭以下所有非系统应用（当前账户）：");
             text.AppendLine();
             for (int i = 0; i < order.Count; i++)
             {
@@ -1029,8 +1100,8 @@ namespace PCBoost
             text.AppendLine();
             text.AppendLine("共 " + candidates.Count + " 个进程，约 " + Theme.FormatBytes(total) + "。");
             text.AppendLine(adminPlus
-                ? "系统进程、会话 0 服务、有可见窗口的应用和受保护进程不会关闭；其他登录账户的后台应用也在清单内。"
-                : "系统进程、有可见窗口的应用和其他账户的进程不会关闭。");
+                ? "系统进程、会话 0 服务、受保护进程和应用不会关闭；其他登录账户的应用也在清单内。"
+                : "系统进程、受保护进程和应用、其他账户的进程不会关闭；关闭清单包含当前账户的前台和后台非系统应用。");
             text.AppendLine("这会直接结束进程，未保存的工作会丢失且无法撤销；部分应用可能自动重启。");
             text.AppendLine();
             text.Append("“是”：立即关闭以上全部进程；“否”：取消，不关闭任何进程。");
