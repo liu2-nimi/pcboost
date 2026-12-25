@@ -19,6 +19,7 @@ $sources = @(
     'src\Program.cs',
     'src\Native.cs',
     'src\BoostEngine.cs',
+    'src\AdminMode.cs',
     'src\AutoBoostPolicy.cs',
     'src\ProcessJanitor.cs',
     'src\AutoGuard.cs',

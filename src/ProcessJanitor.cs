@@ -236,6 +236,22 @@ namespace PCBoost
             return true;
         }
 
+        /// <summary>
+        /// Plus policy (admin only): any interactive-session process without a visible window,
+        /// not protected and running from outside the Windows directory. Session 0 services are
+        /// always rejected; other users are allowed only with the caller's admin token.
+        /// </summary>
+        public static bool IsEligibleForDeepCleanPlus(string processName, int pid, int currentPid,
+            int sessionId, bool hasVisibleWindow, string imagePath)
+        {
+            if (pid <= 4 || pid == currentPid || sessionId <= 0 || hasVisibleWindow) return false;
+            string name = NormalizeName(processName);
+            if (name.Length == 0 || ProtectedNames.Contains(name)) return false;
+            if (String.IsNullOrEmpty(imagePath)) return false;
+            if (IsSystemImagePath(imagePath)) return false;
+            return true;
+        }
+
         private static bool IsSystemImagePath(string imagePath)
         {
             if (String.IsNullOrEmpty(imagePath)) return true;
@@ -262,7 +278,13 @@ namespace PCBoost
         /// </summary>
         public static List<IdleProcessInfo> FindDeepCleanCandidates()
         {
+            return FindDeepCleanCandidates(false);
+        }
+
+        public static List<IdleProcessInfo> FindDeepCleanCandidates(bool adminPlus)
+        {
             List<IdleProcessInfo> candidates = new List<IdleProcessInfo>();
+            bool plus = adminPlus && AdminMode.IsElevated();
             Process self = Process.GetCurrentProcess();
             int selfPid = self.Id;
             int selfSession = self.SessionId;
@@ -289,14 +311,25 @@ namespace PCBoost
                         int session;
                         try { session = process.SessionId; }
                         catch { continue; }
-                        if (session != selfSession) continue;
-                        if (!IsOwnedByCurrentUser(pid)) continue;
+                        if (session <= 0) continue;
+                        if (!plus)
+                        {
+                            if (session != selfSession) continue;
+                            if (!IsOwnedByCurrentUser(pid)) continue;
+                        }
 
                         string imagePath;
                         try { imagePath = process.MainModule.FileName; }
                         catch { continue; }
-                        if (!IsEligibleForDeepClean(name, pid, selfPid, session, selfSession,
-                            true, false, imagePath)) continue;
+                        if (plus)
+                        {
+                            if (!IsEligibleForDeepCleanPlus(name, pid, selfPid, session, false, imagePath)) continue;
+                        }
+                        else
+                        {
+                            if (!IsEligibleForDeepClean(name, pid, selfPid, session, selfSession,
+                                true, false, imagePath)) continue;
+                        }
 
                         long workingSet = 0;
                         try { workingSet = process.WorkingSet64; }
@@ -440,8 +473,14 @@ namespace PCBoost
         /// </summary>
         public static ProcessCleanupResult CloseDeepCleanCandidates(IList<IdleProcessInfo> candidates)
         {
+            return CloseDeepCleanCandidates(candidates, false);
+        }
+
+        public static ProcessCleanupResult CloseDeepCleanCandidates(IList<IdleProcessInfo> candidates, bool adminPlus)
+        {
             ProcessCleanupResult result = new ProcessCleanupResult();
             if (candidates == null) return result;
+            bool plus = adminPlus && AdminMode.IsElevated();
 
             Process self = Process.GetCurrentProcess();
             int selfPid = self.Id;
@@ -470,11 +509,21 @@ namespace PCBoost
                         continue;
                     }
                     string name = NormalizeName(process.ProcessName);
-                    if (!String.Equals(name, NormalizeName(candidate.Name), StringComparison.OrdinalIgnoreCase) ||
-                        process.SessionId != selfSession || !IsOwnedByCurrentUser(candidate.Pid))
+                    if (name.Length == 0 || ProtectedNames.Contains(name) ||
+                        !String.Equals(name, NormalizeName(candidate.Name), StringComparison.OrdinalIgnoreCase))
                     {
                         result.FailedNames.Add(displayName);
                         continue;
+                    }
+                    int session = process.SessionId;
+                    if (session <= 0) { result.FailedNames.Add(displayName); continue; }
+                    if (!plus)
+                    {
+                        if (session != selfSession || !IsOwnedByCurrentUser(candidate.Pid))
+                        {
+                            result.FailedNames.Add(displayName);
+                            continue;
+                        }
                     }
 
                     string imagePath;
@@ -484,8 +533,11 @@ namespace PCBoost
                         result.FailedNames.Add(displayName);
                         continue;
                     }
-                    if (!IsEligibleForDeepClean(name, candidate.Pid, selfPid, process.SessionId,
-                        selfSession, true, false, imagePath))
+                    bool eligible = plus
+                        ? IsEligibleForDeepCleanPlus(name, candidate.Pid, selfPid, session, false, imagePath)
+                        : IsEligibleForDeepClean(name, candidate.Pid, selfPid, session,
+                            selfSession, true, false, imagePath);
+                    if (!eligible)
                     {
                         result.FailedNames.Add(displayName);
                         continue;

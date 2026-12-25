@@ -22,6 +22,7 @@ namespace PCBoost
         private readonly BoostButton _boostButton;
         private readonly ContinuousToggle _continuousToggle;
         private readonly DeepCleanButton _deepCleanButton;
+        private readonly AdminToggle _adminToggle;
         private readonly MiniButton _minButton;
         private readonly MiniButton _closeButton;
         private readonly Label _titleLabel;
@@ -49,6 +50,8 @@ namespace PCBoost
         private int _deepCleanStartTick;
         private bool _deepCleanRunning;
         private bool _deepCleanPending;
+        private bool _adminActive;
+        private bool _switchingAdmin;
 
         public MainForm()
         {
@@ -79,41 +82,50 @@ namespace PCBoost
             catch { }
 
             _memory = BoostEngine.GetMemoryInfo();
+            _adminActive = AdminMode.IsElevated();
 
             _titleLabel = MakeLabel("一键加速", 13.5f, FontStyle.Bold, Theme.TextPrimary,
                 R(64, 10, 150, 28), ContentAlignment.MiddleLeft);
-            _subtitleLabel = MakeLabel("PC BOOST · 轻量整理", 7.6f, FontStyle.Regular, Theme.TextSecondary,
+            _subtitleLabel = MakeLabel(_adminActive ? "PC BOOST · 管理员 Plus" : "PC BOOST · 轻量整理",
+                7.6f, FontStyle.Regular, Theme.TextSecondary,
                 R(64, 36, 190, 16), ContentAlignment.MiddleLeft);
 
             _minButton = new MiniButton(false);
             _minButton.Bounds = R(494, 20, 24, 24);
-            _minButton.TabIndex = 3;
+            _minButton.TabIndex = 4;
             Controls.Add(_minButton);
 
             _closeButton = new MiniButton(true);
             _closeButton.Bounds = R(526, 20, 24, 24);
-            _closeButton.TabIndex = 4;
+            _closeButton.TabIndex = 5;
             Controls.Add(_closeButton);
 
             MakeLabel("给电脑减减负", 8.8f, FontStyle.Regular, Theme.TextSecondary,
                 R(22, 64, 170, 20), ContentAlignment.MiddleCenter);
-            MakeLabel("无广告 · 无捆绑", 7.2f, FontStyle.Regular, Theme.TextMuted,
-                R(22, 190, 170, 18), ContentAlignment.MiddleCenter);
 
             _boostButton = new BoostButton();
+            _boostButton.AdminPlus = _adminActive;
             _boostButton.Bounds = R(22, 91, 170, 90);
             _boostButton.TabIndex = 0;
             Controls.Add(_boostButton);
 
             _continuousToggle = new ContinuousToggle();
+            _continuousToggle.AdminPlus = _adminActive;
             _continuousToggle.Bounds = R(366, 18, 118, 28);
             _continuousToggle.TabIndex = 2;
             Controls.Add(_continuousToggle);
 
             _deepCleanButton = new DeepCleanButton();
+            _deepCleanButton.AdminPlus = _adminActive;
             _deepCleanButton.Bounds = R(264, 18, 94, 28);
             _deepCleanButton.TabIndex = 1;
             Controls.Add(_deepCleanButton);
+
+            _adminToggle = new AdminToggle();
+            _adminToggle.Bounds = R(24, 184, 164, 28);
+            _adminToggle.TabIndex = 3;
+            _adminToggle.Checked = _adminActive;
+            Controls.Add(_adminToggle);
 
             _statusLabel = MakeLabel("准备就绪", 12.5f, FontStyle.Bold, Theme.TextPrimary,
                 R(226, 74, 290, 34), ContentAlignment.MiddleLeft);
@@ -139,6 +151,7 @@ namespace PCBoost
             _boostButton.Click += delegate { BeginBoost(); };
             _continuousToggle.CheckedChanged += delegate { ContinuousModeChanged(); };
             _deepCleanButton.Click += delegate { BeginDeepClean(); };
+            _adminToggle.CheckedChanged += delegate { AdminModeChanged(); };
             _minButton.Click += delegate { WindowState = FormWindowState.Minimized; };
             _closeButton.Click += delegate { Close(); };
             AcceptButton = _boostButton;
@@ -177,6 +190,7 @@ namespace PCBoost
             base.OnShown(e);
             _uiTimer.Start();
             _boostButton.Focus();
+            UpdateAdminToggleAvailability();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -471,9 +485,58 @@ namespace PCBoost
                 _continuousLastSecond = -1;
                 if (!_running)
                 {
-                    if (_hasResult) SetStatus("已暂停持续优化 · 可手动加速", Theme.TextSecondary);
+                    if (_hasResult) SetStatus(_adminActive ? "已暂停持续优化 Plus · 可手动加速" : "已暂停持续优化 · 可手动加速", Theme.TextSecondary);
                     else SetStatus("准备就绪 · 点一下开始清理", Theme.TextPrimary);
                 }
+            }
+            UpdateAdminToggleAvailability();
+        }
+
+        private void UpdateAdminToggleAvailability()
+        {
+            if (_adminToggle == null) return;
+            bool available = !_closing && !_running && !_deepCleanRunning && !_continuousOn;
+            if (_adminToggle.Enabled != available) _adminToggle.Enabled = available;
+        }
+
+        private void AdminModeChanged()
+        {
+            if (_closing || _switchingAdmin) return;
+            bool desired = _adminToggle.Checked;
+            if (desired == _adminActive) return;
+            if (_running || _deepCleanRunning || _continuousOn)
+            {
+                _switchingAdmin = true;
+                _adminToggle.Checked = _adminActive;
+                _switchingAdmin = false;
+                return;
+            }
+            _switchingAdmin = true;
+            try
+            {
+                int errorCode;
+                bool ok = desired
+                    ? AdminMode.TryRestartAsAdministrator(Application.ExecutablePath, out errorCode)
+                    : AdminMode.TryRestartNormal(Application.ExecutablePath, out errorCode);
+                if (!ok)
+                {
+                    _adminToggle.Checked = _adminActive;
+                    string message = errorCode == 1223
+                        ? (desired ? "已取消管理员授权 · 保持普通模式" : "已取消退出管理员模式")
+                        : (desired ? "无法开启管理员模式 · 错误 " + errorCode : "无法退出管理员模式 · 错误 " + errorCode);
+                    SetStatus(message, Theme.Warning);
+                }
+                else
+                {
+                    _closing = true;
+                    _continuousOn = false;
+                    _uiTimer.Stop();
+                    Close();
+                }
+            }
+            finally
+            {
+                _switchingAdmin = false;
             }
         }
 
@@ -484,6 +547,8 @@ namespace PCBoost
             _hasResult = false;
             _continuousCycle = true;
             _continuousCount++;
+            bool adminRound = _adminActive &&
+                (_continuousCount == 1 || ((_continuousCount - 1) % 30 == 0));
             _processCloseSkipped = false;
             _processScanFailed = false;
             _progress = 0.04f;
@@ -493,12 +558,14 @@ namespace PCBoost
             _detailLine1.Text = BuildLiveMemoryText(_memory);
             _detailLine1.ForeColor = Theme.TextSecondary;
             _detailLine2.ForeColor = Theme.TextMuted;
-            _detailLine2.Text = "第 " + _continuousCount + " 轮 · 仅安全整理，不关闭进程";
+            _detailLine2.Text = "第 " + _continuousCount + " 轮 · " +
+                (adminRound ? "Plus 深度清理，不关闭进程" : "仅安全整理，不关闭进程");
             _detailLine2.AccessibleDescription = "持续优化进行中，不关闭进程";
-            SetStatus("持续优化中 · 正在整理…", Theme.Accent);
+            SetStatus(_adminActive ? "持续优化 Plus 中 · 正在整理…" : "持续优化中 · 正在整理…", Theme.Accent);
+            UpdateAdminToggleAvailability();
             Invalidate();
 
-            Thread worker = new Thread(delegate() { RunBoostOnWorker(null); });
+            Thread worker = new Thread(delegate() { RunBoostOnWorker(null, adminRound, adminRound); });
             worker.IsBackground = true;
             worker.Name = "PCBoost.Continuous";
             worker.Start();
@@ -518,6 +585,7 @@ namespace PCBoost
             _progressDisplay = 0f;
             _boostButton.Busy = true;
             _boostButton.Enabled = false;
+            UpdateAdminToggleAvailability();
             _detailLine1.Text = BuildLiveMemoryText(_memory);
             _detailLine1.ForeColor = Theme.TextSecondary;
             _detailLine2.ForeColor = Theme.TextMuted;
@@ -640,12 +708,17 @@ namespace PCBoost
             _boostButton.Enabled = false;
             _continuousToggle.Enabled = false;
             _deepCleanButton.Enabled = false;
+            _adminToggle.Enabled = false;
             _detailLine1.Text = BuildLiveMemoryText(_memory);
             _detailLine1.ForeColor = Theme.TextSecondary;
             _detailLine2.ForeColor = Theme.TextMuted;
-            _detailLine2.Text = "只针对无可见窗口的非系统应用 · 系统进程不会动";
-            _detailLine2.AccessibleDescription = "正在扫描无可见窗口的后台应用，找到后会列出并请你确认";
-            SetStatus("正在检查后台应用…", Theme.Warning);
+            _detailLine2.Text = _adminActive
+                ? "Plus：全账户无窗口非系统应用 · 系统进程不会动"
+                : "只针对无可见窗口的非系统应用 · 系统进程不会动";
+            _detailLine2.AccessibleDescription = _adminActive
+                ? "Plus 管理员模式：正在扫描所有交互会话的无可见窗口非系统应用，找到后会列出并请你确认"
+                : "正在扫描无可见窗口的后台应用，找到后会列出并请你确认";
+            SetStatus(_adminActive ? "正在检查后台应用（Plus）…" : "正在检查后台应用…", Theme.Warning);
             Invalidate();
 
             Thread scanner = new Thread(ScanDeepCleanOnWorker);
@@ -660,7 +733,7 @@ namespace PCBoost
             Exception error = null;
             try
             {
-                candidates = ProcessJanitor.FindDeepCleanCandidates();
+                candidates = ProcessJanitor.FindDeepCleanCandidates(_adminActive);
             }
             catch (Exception exception)
             {
@@ -695,8 +768,8 @@ namespace PCBoost
             bool closeThem = false;
             try
             {
-                DialogResult answer = MessageBox.Show(this, BuildDeepCleanPrompt(candidates),
-                    "确认深度清洁", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                DialogResult answer = MessageBox.Show(this, BuildDeepCleanPrompt(candidates, _adminActive),
+                    _adminActive ? "确认深度清洁 Plus" : "确认深度清洁", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button2);
                 if (_closing || IsDisposed) return;
                 closeThem = answer == DialogResult.Yes;
@@ -729,19 +802,19 @@ namespace PCBoost
             _detailLine2.AccessibleDescription = "正在按确认清单关闭后台应用";
             _progress = 0.55f;
             Invalidate();
-            Thread worker = new Thread(delegate() { RunDeepCleanOnWorker(candidates); });
+            Thread worker = new Thread(delegate() { RunDeepCleanOnWorker(candidates, _adminActive); });
             worker.IsBackground = true;
             worker.Name = "PCBoost.DeepClean";
             worker.Start();
         }
 
-        private void RunDeepCleanOnWorker(List<IdleProcessInfo> candidates)
+        private void RunDeepCleanOnWorker(List<IdleProcessInfo> candidates, bool adminPlus)
         {
             ProcessCleanupResult result = null;
             Exception error = null;
             try
             {
-                result = ProcessJanitor.CloseDeepCleanCandidates(candidates);
+                result = ProcessJanitor.CloseDeepCleanCandidates(candidates, adminPlus);
             }
             catch (Exception exception)
             {
@@ -767,6 +840,7 @@ namespace PCBoost
             _boostButton.Enabled = true;
             _continuousToggle.Enabled = true;
             _deepCleanButton.Enabled = true;
+            UpdateAdminToggleAvailability();
         }
 
         private void FinishDeepCleanNoCandidates()
@@ -780,9 +854,11 @@ namespace PCBoost
             _detailLine1.ForeColor = Theme.TextSecondary;
             _detailLine1.Text = BuildLiveMemoryText(_memory);
             _detailLine2.ForeColor = Theme.TextMuted;
-            _detailLine2.Text = "没有找到无可见窗口的非系统应用 · 系统进程未动";
+            _detailLine2.Text = _adminActive
+                ? "Plus 已扫描全账户 · 没有找到无可见窗口的非系统应用"
+                : "没有找到无可见窗口的非系统应用 · 系统进程未动";
             _detailLine2.AccessibleDescription = String.Empty;
-            SetStatus("深度清洁完成 · 无需关闭", Theme.Accent);
+            SetStatus((_adminActive ? "深度清洁 Plus" : "深度清洁") + "完成 · 无需关闭", Theme.Accent);
             ResumeContinuousAfterDeepClean();
             _deepCleanButton.Focus();
         }
@@ -851,12 +927,12 @@ namespace PCBoost
                 Theme.FormatBytes(result.WorkingSetBytesClosed);
             _detailLine2.ForeColor = result.FailedCount == 0 ? Theme.TextMuted : Theme.Warning;
             _detailLine2.Text = result.FailedCount == 0
-                ? "系统进程未动 · 无可见窗口的非系统应用已清理"
+                ? (_adminActive ? "Plus 已扫描全账户 · 系统进程未动" : "系统进程未动 · 无可见窗口的非系统应用已清理")
                 : "另有 " + result.FailedCount + " 个未能关闭 · 可重新深度清洁";
             _detailLine2.AccessibleDescription = BuildDeepCleanResultAccessibility(result);
             string seconds = (Math.Max(0, unchecked(Environment.TickCount - _deepCleanStartTick)) / 1000.0)
                 .ToString("0.0", CultureInfo.InvariantCulture);
-            SetStatus("深度清洁完成 · 用时 " + seconds + " 秒", Theme.Accent);
+            SetStatus((_adminActive ? "深度清洁 Plus" : "深度清洁") + "完成 · 用时 " + seconds + " 秒", Theme.Accent);
             ResumeContinuousAfterDeepClean();
             _deepCleanButton.Focus();
         }
@@ -883,7 +959,7 @@ namespace PCBoost
             _continuousLastSecond = -1;
         }
 
-        private static string BuildDeepCleanPrompt(List<IdleProcessInfo> candidates)
+        private static string BuildDeepCleanPrompt(List<IdleProcessInfo> candidates, bool adminPlus)
         {
             long total = 0;
             List<string> order = new List<string>();
@@ -905,7 +981,9 @@ namespace PCBoost
             }
 
             StringBuilder text = new StringBuilder();
-            text.AppendLine("深度清洁将关闭以下所有无可见窗口的非系统应用（当前账户）：");
+            text.AppendLine(adminPlus
+                ? "深度清洁 Plus（管理员模式）将关闭以下所有无可见窗口的非系统应用（所有交互账户）："
+                : "深度清洁将关闭以下所有无可见窗口的非系统应用（当前账户）：");
             text.AppendLine();
             for (int i = 0; i < order.Count; i++)
             {
@@ -914,7 +992,9 @@ namespace PCBoost
             }
             text.AppendLine();
             text.AppendLine("共 " + candidates.Count + " 个进程，约 " + Theme.FormatBytes(total) + "。");
-            text.AppendLine("系统进程、有可见窗口的应用和其他账户的进程不会关闭。");
+            text.AppendLine(adminPlus
+                ? "系统进程、会话 0 服务、有可见窗口的应用和受保护进程不会关闭；其他登录账户的后台应用也在清单内。"
+                : "系统进程、有可见窗口的应用和其他账户的进程不会关闭。");
             text.AppendLine("这会直接结束进程，未保存的工作会丢失且无法撤销；部分应用可能自动重启。");
             text.AppendLine();
             text.Append("“是”：立即关闭以上全部进程；“否”：取消，不关闭任何进程。");
@@ -963,13 +1043,13 @@ namespace PCBoost
                 SetStatus("正在整理内存…", Theme.TextSecondary);
             }
 
-            Thread worker = new Thread(delegate() { RunBoostOnWorker(toClose); });
+            Thread worker = new Thread(delegate() { RunBoostOnWorker(toClose, _adminActive, _adminActive); });
             worker.IsBackground = true;
             worker.Name = "PCBoost.Worker";
             worker.Start();
         }
 
-        private void RunBoostOnWorker(List<IdleProcessInfo> toClose)
+        private void RunBoostOnWorker(List<IdleProcessInfo> toClose, bool adminPlus, bool adminCachePurge)
         {
             BoostResult result = null;
             ProcessCleanupResult processResult = null;
@@ -981,7 +1061,7 @@ namespace PCBoost
                     QueueProgress(0, "正在关闭 " + toClose.Count + " 个空闲进程…");
                     processResult = ProcessJanitor.CloseCandidates(toClose);
                 }
-                result = BoostEngine.Run(null, new Action<int, string>(QueueProgress));
+                result = BoostEngine.Run(null, new Action<int, string>(QueueProgress), adminPlus, adminCachePurge);
             }
             catch (Exception exception)
             {
@@ -1018,7 +1098,16 @@ namespace PCBoost
             else if (step == 1) _progress = 0.28f;
             else if (step == 2) _progress = 0.60f;
             else if (step == 3) _progress = 0.86f;
-            string display = (_continuousOn && _continuousCycle) ? "持续优化 · " + message : message;
+            else if (step == 4) _progress = 0.78f;
+            string display;
+            if (_continuousOn && _continuousCycle)
+            {
+                display = (_adminActive ? "持续优化 Plus · " : "持续优化 · ") + message;
+            }
+            else
+            {
+                display = (_adminActive ? "Plus · " : String.Empty) + message;
+            }
             SetStatus(display, Theme.TextSecondary);
         }
 
@@ -1028,6 +1117,7 @@ namespace PCBoost
             _running = false;
             _boostButton.Busy = false;
             _boostButton.Enabled = true;
+            UpdateAdminToggleAvailability();
 
             if (error != null || result == null)
             {
@@ -1038,14 +1128,14 @@ namespace PCBoost
                 {
                     _continuousNextAt = unchecked(Environment.TickCount + ContinuousIntervalMs);
                     _continuousLastSecond = -1;
-                    SetStatus("持续优化中 · 本轮失败，稍后重试", Theme.Danger);
+                    SetStatus(_adminActive ? "持续优化 Plus 中 · 本轮失败，稍后重试" : "持续优化中 · 本轮失败，稍后重试", Theme.Danger);
                     _detailLine2.ForeColor = Theme.Danger;
                     _detailLine2.Text = "本轮整理失败 · " + (error != null ? error.Message : "未知错误");
                     _detailLine2.AccessibleDescription = _detailLine2.Text;
                     QueuePendingDeepClean();
                     return;
                 }
-                SetStatus("加速中断，请重试", Theme.Danger);
+                SetStatus(_adminActive ? "Plus 加速中断，请重试" : "加速中断，请重试", Theme.Danger);
                 _detailLine2.Text = "请关闭提示后重新点击加速";
                 _boostButton.Focus();
                 MessageBox.Show(this,
@@ -1060,9 +1150,13 @@ namespace PCBoost
             _lastMemoryPoll = Environment.TickCount;
             _memory = result.After;
 
+            bool adminCleanAttempted = _adminActive && result.AdminClean != null && result.AdminClean.Attempted;
+            bool adminCleanSucceeded = adminCleanAttempted && result.AdminClean.OperationsSucceeded > 0;
+            long reportedFreed = result.Trim.BytesTrimmed +
+                (adminCleanSucceeded ? result.AdminClean.BytesReleased : 0);
             _detailLine1.ForeColor = Theme.TextPrimary;
             _detailLine1.Text = "内存 " + result.Before.UsedPercent + "% → " + result.After.UsedPercent +
-                "% · 整理 " + Theme.FormatBytes(result.Trim.BytesTrimmed);
+                "% · " + (adminCleanSucceeded ? "Plus 释放 " : "整理 ") + Theme.FormatBytes(reportedFreed);
 
             string processText;
             if (_processScanFailed) processText = "进程检查失败";
@@ -1076,22 +1170,40 @@ namespace PCBoost
             }
             else processText = "未关闭进程";
 
-            _detailLine2.ForeColor = result.DnsFlushed ? Theme.TextMuted : Theme.Warning;
-            _detailLine2.Text = processText + " · 临时文件 " + Theme.FormatBytes(result.Temp.BytesCleaned) +
+            string plusPrefix = String.Empty;
+            string plusAccess = String.Empty;
+            if (adminCleanAttempted)
+            {
+                plusPrefix = "Plus " + result.AdminClean.OperationsSucceeded + "/" +
+                    result.AdminClean.OperationsAttempted + " 项 · ";
+                plusAccess = "；Plus 深度内存清理完成 " + result.AdminClean.OperationsSucceeded + "/" +
+                    result.AdminClean.OperationsAttempted + " 项";
+                if (!String.IsNullOrEmpty(result.AdminClean.Error))
+                {
+                    plusAccess += "（" + result.AdminClean.Error + "）";
+                }
+            }
+            string tempAndDns = "临时文件清理 " + Theme.FormatBytes(result.Temp.BytesCleaned) +
+                "；DNS 缓存" + (result.DnsFlushed ? "已刷新" : "未刷新");
+            _detailLine2.ForeColor = (result.DnsFlushed && !adminCleanAttempted) || (adminCleanSucceeded && result.DnsFlushed)
+                ? Theme.TextMuted : Theme.Warning;
+            _detailLine2.Text = plusPrefix + processText + " · 临时文件 " + Theme.FormatBytes(result.Temp.BytesCleaned) +
                 " · DNS " + (result.DnsFlushed ? "已刷新" : "未刷新");
-            _detailLine2.AccessibleDescription = BuildProcessResultAccessibility(processResult);
+            _detailLine2.AccessibleDescription = plusPrefix + BuildProcessResultAccessibility(processResult) +
+                "；" + tempAndDns + plusAccess;
 
             string seconds = result.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
             if (_continuousOn)
             {
                 _continuousNextAt = unchecked(Environment.TickCount + ContinuousIntervalMs);
                 _continuousLastSecond = -1;
-                SetStatus("持续优化中 · 下次 " + (ContinuousIntervalMs / 1000) + " 秒后", Theme.Accent);
+                SetStatus((_adminActive ? "持续优化 Plus 中 · 下次 " : "持续优化中 · 下次 ") +
+                    (ContinuousIntervalMs / 1000) + " 秒后", Theme.Accent);
             }
             else
             {
                 _continuousCycle = false;
-                SetStatus("加速完成 · 用时 " + seconds + " 秒", Theme.Accent);
+                SetStatus((_adminActive ? "Plus 加速完成 · 用时 " : "加速完成 · 用时 ") + seconds + " 秒", Theme.Accent);
                 _boostButton.Focus();
             }
             QueuePendingDeepClean();

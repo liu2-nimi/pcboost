@@ -104,5 +104,12 @@ namespace PCBoost
 
         [DllImport("user32.dll")]
         internal static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("kernel32.dll")]
+        internal static extern IntPtr GetCurrentProcess();
+
+        [DllImport("ntdll.dll")]
+        internal static extern uint NtSetSystemInformation(int SystemInformationClass,
+            IntPtr SystemInformation, int SystemInformationLength);
     }
 }

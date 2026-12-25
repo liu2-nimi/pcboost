@@ -10,6 +10,7 @@ $testData = Join-Path $build ('run-' + [Guid]::NewGuid().ToString('N'))
 $sources = @(
     (Join-Path $root 'src\Native.cs'),
     (Join-Path $root 'src\BoostEngine.cs'),
+    (Join-Path $root 'src\AdminMode.cs'),
     (Join-Path $root 'src\AutoBoostPolicy.cs'),
     (Join-Path $root 'src\ProcessJanitor.cs'),
     (Join-Path $root 'tests\EngineTests.cs')

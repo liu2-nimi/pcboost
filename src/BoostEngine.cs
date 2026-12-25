@@ -48,6 +48,7 @@ namespace PCBoost
         public TempCleanupResult Temp { get; set; }
         public bool DnsFlushed { get; set; }
         public TimeSpan Elapsed { get; set; }
+        public AdminCleanResult AdminClean { get; set; }
     }
 
     /// <summary>
@@ -339,12 +340,32 @@ namespace PCBoost
         /// <summary>Runs all three safe actions in order and reports stage progress.</summary>
         public static BoostResult Run(string tempRoot, Action<int, string> progress)
         {
+            return Run(tempRoot, progress, false, false);
+        }
+
+        public static BoostResult Run(string tempRoot, Action<int, string> progress, bool adminPlus)
+        {
+            return Run(tempRoot, progress, adminPlus, adminPlus);
+        }
+
+        /// <summary>
+        /// Standard three actions plus, when explicitly running elevated, the Plus memory areas.
+        /// adminCachePurge=false keeps only the working-set command (used by throttled continuous mode).
+        /// </summary>
+        public static BoostResult Run(string tempRoot, Action<int, string> progress,
+            bool adminPlus, bool adminCachePurge)
+        {
             Stopwatch watch = Stopwatch.StartNew();
             BoostResult result = new BoostResult();
             result.Before = GetMemoryInfo();
 
             Report(progress, 1, "正在整理内存…");
             result.Trim = TrimWorkingSets();
+            if (adminPlus)
+            {
+                Report(progress, 4, "正在执行 Plus 深度内存清理…");
+                result.AdminClean = AdminMemoryEngine.Run(adminCachePurge);
+            }
 
             Report(progress, 2, "正在清理 24 小时前的临时文件…");
             string root = String.IsNullOrEmpty(tempRoot) ? Path.GetTempPath() : tempRoot;

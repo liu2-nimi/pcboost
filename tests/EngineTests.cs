@@ -298,7 +298,7 @@ namespace PCBoost.Tests
             }
             catch (Exception exception)
             {
-                Check(false, "deep clean process check exception: " + exception.Message);
+                Check(false, "deep clean process check exception: " + exception);
             }
             finally
             {
@@ -307,6 +307,51 @@ namespace PCBoost.Tests
                 try { if (systemDummy != null && !systemDummy.HasExited) systemDummy.Kill(); } catch { }
                 try { if (systemDummy != null) systemDummy.Dispose(); } catch { }
                 try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        private static void RunAdminPlusChecks()
+        {
+            string appPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "SomeVendor", "SomeApp", "helper.exe");
+            string windowsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                "System32", "helper.exe");
+            Check(ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 5000, 100, 2, false, appPath),
+                "Plus deep clean accepts other-session interactive windowless app");
+            Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 5000, 100, 0, false, appPath),
+                "Plus deep clean rejects session-0 services");
+            Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 5000, 100, 2, true, appPath),
+                "Plus deep clean rejects visible-window process");
+            Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("svchost", 5000, 100, 2, false, appPath),
+                "Plus deep clean rejects protected names even in interactive session");
+            Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("deepseek harness", 5000, 100, 2, false, appPath),
+                "Plus deep clean protects the running harness");
+            Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 5000, 100, 2, false, windowsPath),
+                "Plus deep clean rejects Windows-directory image");
+            Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 100, 100, 2, false, appPath),
+                "Plus deep clean rejects current process");
+            Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 4, 100, 2, false, appPath),
+                "Plus deep clean rejects system PID");
+            Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("helper", 5000, 100, 2, false, null),
+                "Plus deep clean rejects missing image path");
+
+            bool elevated = AdminMode.IsElevated();
+            bool role;
+            using (System.Security.Principal.WindowsIdentity identity =
+                System.Security.Principal.WindowsIdentity.GetCurrent())
+            {
+                role = new System.Security.Principal.WindowsPrincipal(identity).IsInRole(
+                    System.Security.Principal.WindowsBuiltInRole.Administrator);
+            }
+            Check(elevated == role, "AdminMode.IsElevated matches Windows role");
+            Console.WriteLine("METRIC admin_elevated=" + (elevated ? "true" : "false"));
+            if (!elevated)
+            {
+                AdminCleanResult blocked = AdminMemoryEngine.Run(true);
+                Check(blocked.Attempted && !blocked.IsAdministrator &&
+                    blocked.OperationsAttempted == 0 && blocked.OperationsSucceeded == 0 &&
+                    !String.IsNullOrEmpty(blocked.Error),
+                    "Plus memory engine is a no-op without elevation");
             }
         }
 
@@ -459,6 +504,7 @@ namespace PCBoost.Tests
                 RunJanitorProcessChecks();
                 RunDeepCleanPolicyChecks();
                 RunDeepCleanProcessChecks();
+                RunAdminPlusChecks();
                 RunAutoPolicyChecks();
             }
             catch (Exception exception)
