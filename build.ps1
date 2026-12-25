@@ -21,10 +21,12 @@ $sources = @(
     'src\BoostEngine.cs',
     'src\AdminMode.cs',
     'src\AutoBoostPolicy.cs',
+    'src\AppSettings.cs',
     'src\ProcessJanitor.cs',
     'src\AutoGuard.cs',
     'src\Theme.cs',
     'src\Controls.cs',
+    'src\SettingsForm.cs',
     'src\MainForm.cs'
 ) | ForEach-Object { Join-Path $root $_ }
 

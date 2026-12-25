@@ -63,6 +63,43 @@ namespace PCBoost
             StringComparer.OrdinalIgnoreCase);
 
         private static string _currentSid;
+        private static volatile string[] _excludedNames = new string[0];
+
+        /// <summary>User-managed process names that must never be closed.</summary>
+        public static void SetExcludedNames(IEnumerable<string> names)
+        {
+            List<string> clean = new List<string>();
+            if (names != null)
+            {
+                foreach (string raw in names)
+                {
+                    string name = NormalizeName(raw);
+                    if (name.Length == 0) continue;
+                    bool exists = false;
+                    for (int i = 0; i < clean.Count; i++)
+                    {
+                        if (String.Equals(clean[i], name, StringComparison.OrdinalIgnoreCase)) { exists = true; break; }
+                    }
+                    if (!exists) clean.Add(name);
+                }
+            }
+            _excludedNames = clean.ToArray();
+        }
+
+        public static string[] GetExcludedNames()
+        {
+            return (string[])_excludedNames.Clone();
+        }
+
+        private static bool IsExcludedName(string normalizedName)
+        {
+            string[] names = _excludedNames;
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (String.Equals(names[i], normalizedName, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
 
         private sealed class Sample
         {
@@ -87,6 +124,7 @@ namespace PCBoost
             if (workingSetBytes < MinWorkingSetBytes) return false;
             string name = NormalizeName(processName);
             if (name.Length == 0 || ProtectedNames.Contains(name)) return false;
+            if (IsExcludedName(name)) return false;
             return true;
         }
 
@@ -231,6 +269,7 @@ namespace PCBoost
             if (!sameUser) return false;
             string name = NormalizeName(processName);
             if (name.Length == 0 || ProtectedNames.Contains(name)) return false;
+            if (IsExcludedName(name)) return false;
             if (String.IsNullOrEmpty(imagePath)) return false;
             if (IsSystemImagePath(imagePath)) return false;
             return true;
@@ -247,6 +286,7 @@ namespace PCBoost
             if (pid <= 4 || pid == currentPid || sessionId <= 0) return false;
             string name = NormalizeName(processName);
             if (name.Length == 0 || ProtectedNames.Contains(name)) return false;
+            if (IsExcludedName(name)) return false;
             if (String.IsNullOrEmpty(imagePath)) return false;
             if (IsSystemImagePath(imagePath)) return false;
             return true;
@@ -426,7 +466,7 @@ namespace PCBoost
                     }
 
                     string name = NormalizeName(process.ProcessName);
-                    if (name.Length == 0 || name == selfName || ProtectedNames.Contains(name) ||
+                    if (name.Length == 0 || name == selfName || ProtectedNames.Contains(name) || IsExcludedName(name) ||
                         !String.Equals(name, NormalizeName(candidate.Name), StringComparison.OrdinalIgnoreCase))
                     {
                         result.FailedNames.Add(displayName);
@@ -522,7 +562,7 @@ namespace PCBoost
                         continue;
                     }
                     string name = NormalizeName(process.ProcessName);
-                    if (name.Length == 0 || ProtectedNames.Contains(name) ||
+                    if (name.Length == 0 || ProtectedNames.Contains(name) || IsExcludedName(name) ||
                         !String.Equals(name, NormalizeName(candidate.Name), StringComparison.OrdinalIgnoreCase))
                     {
                         result.FailedNames.Add(displayName);

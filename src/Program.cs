@@ -38,6 +38,8 @@ namespace PCBoost
             int threshold = 85;
             int intervalSeconds = 5;
             int cooldownMinutes = 10;
+            int everyMinutes = 0;
+            bool everySeen = false;
             if (args != null)
             {
                 for (int i = 0; i < args.Length; i++)
@@ -64,6 +66,12 @@ namespace PCBoost
                         autoOptionSeen = true;
                         if (!TryReadInt(args, ref i, "--cooldown", 1, 1440, out cooldownMinutes)) return 2;
                     }
+                    else if (String.Equals(arg, "--every", StringComparison.OrdinalIgnoreCase))
+                    {
+                        autoOptionSeen = true;
+                        if (!TryReadInt(args, ref i, "--every", 1, 1440, out everyMinutes)) return 2;
+                        everySeen = true;
+                    }
                     else
                     {
                         Console.Error.WriteLine("未知参数: " + arg);
@@ -85,7 +93,7 @@ namespace PCBoost
             }
             if (autoOptionSeen && !auto)
             {
-                Console.Error.WriteLine("--threshold / --interval / --cooldown 只能与 --auto 一起使用");
+                Console.Error.WriteLine("--threshold / --interval / --cooldown / --every 只能与 --auto 一起使用");
                 return 2;
             }
             if (boost) return RunCli(json);
@@ -94,9 +102,15 @@ namespace PCBoost
                 try
                 {
                     AutoBoostPolicy policy = new AutoBoostPolicy(threshold, 3, TimeSpan.FromMinutes(cooldownMinutes));
+                    int periodicMinutes = everyMinutes;
+                    if (!everySeen)
+                    {
+                        try { periodicMinutes = AppSettings.Load().PeriodicMinutes; }
+                        catch { periodicMinutes = 0; }
+                    }
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
-                    AutoGuardContext guard = new AutoGuardContext(policy, intervalSeconds * 1000, json);
+                    AutoGuardContext guard = new AutoGuardContext(policy, intervalSeconds * 1000, json, periodicMinutes);
                     Application.Run(guard);
                     return 0;
                 }
@@ -163,9 +177,11 @@ namespace PCBoost
             Console.WriteLine("  一键加速.exe --auto           自动守护：托盘常驻，内存连续 3 次达到阈值后自动安全清理");
             Console.WriteLine("  一键加速.exe --auto --threshold 85 --interval 5 --cooldown 10");
             Console.WriteLine("                                 阈值 1-100%，采样间隔 1-60 秒，冷却 1-1440 分钟");
+            Console.WriteLine("  一键加速.exe --auto --every 30  另外每 30 分钟做一次安全整理（1-1440 分钟）");
             Console.WriteLine("  一键加速.exe --auto --json    自动守护并输出 NDJSON 事件流（guard_started / boost_started / boost_finished）");
             Console.WriteLine("  一键加速.exe --help           显示本帮助");
             Console.WriteLine("自动守护支持托盘图标与全局热键 Ctrl+Alt+B；右键托盘可打开主窗口、立即加速或退出。");
+            Console.WriteLine("未指定 --every 时使用设置（%APPDATA%\\PCBoost\\settings.ini）中的周期；0 表示关闭。");
             Console.WriteLine("命令行与自动守护只整理内存、清理 24 小时前的临时文件并刷新 DNS 缓存，不关闭任何进程。");
         }
 

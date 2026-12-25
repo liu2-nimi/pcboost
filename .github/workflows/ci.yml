@@ -1,0 +1,46 @@
+name: Windows build and tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+
+      - name: Unit and integration tests
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\test.ps1
+
+      - name: CLI and auto-guard checks
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\test-auto.ps1
+
+      - name: Hotkey message-path check
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\test-hotkey.ps1
+
+      - name: Build release packages
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\installer\make-installer.ps1
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PCBoost-Windows
+          path: |
+            dist/一键加速.exe
+            release/*.zip
+            release/SHA256SUMS.txt

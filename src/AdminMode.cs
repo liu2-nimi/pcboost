@@ -18,6 +18,7 @@ namespace PCBoost
         public bool ModifiedListFlushed { get; set; }
         public bool LowPriorityStandbyPurged { get; set; }
         public bool StandbyPurged { get; set; }
+        public bool SystemFileCacheCleared { get; set; }
         public long BytesReleased { get; set; }
         public string Error { get; set; }
     }
@@ -286,7 +287,7 @@ namespace PCBoost
                 ? new int[] { MemoryFlushModifiedList, MemoryEmptyWorkingSets,
                     MemoryPurgeLowPriorityStandbyList, MemoryPurgeStandbyList }
                 : new int[] { MemoryEmptyWorkingSets };
-            result.OperationsAttempted = commands.Length;
+            result.OperationsAttempted = commands.Length + (includeCachePurge ? 1 : 0);
             string lastError = String.Empty;
             for (int i = 0; i < commands.Length; i++)
             {
@@ -304,6 +305,20 @@ namespace PCBoost
                 else if (lastError.Length == 0)
                 {
                     lastError = "NtSetSystemInformation(" + command + ") 失败";
+                }
+            }
+            if (includeCachePurge)
+            {
+                bool cacheCleared = ClearSystemFileCache();
+                result.SystemFileCacheCleared = cacheCleared;
+                if (cacheCleared)
+                {
+                    result.OperationsSucceeded++;
+                    result.CacheOperationsSucceeded++;
+                }
+                else if (lastError.Length == 0)
+                {
+                    lastError = "SetSystemFileCacheSize 失败";
                 }
             }
             long availableAfter = (long)BoostEngine.GetMemoryInfo().AvailableBytes;
@@ -330,6 +345,18 @@ namespace PCBoost
             finally
             {
                 System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        private static bool ClearSystemFileCache()
+        {
+            try
+            {
+                return Native.SetSystemFileCacheSize(new IntPtr(-1), new IntPtr(-1), 0);
+            }
+            catch
+            {
+                return false;
             }
         }
     }

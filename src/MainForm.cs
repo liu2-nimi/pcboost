@@ -25,6 +25,7 @@ namespace PCBoost
         private readonly BoostButton _boostButton;
         private readonly ContinuousToggle _continuousToggle;
         private readonly DeepCleanButton _deepCleanButton;
+        private readonly SettingsButton _settingsButton;
         private readonly AdminToggle _adminToggle;
         private readonly MiniButton _minButton;
         private readonly MiniButton _closeButton;
@@ -56,6 +57,7 @@ namespace PCBoost
         private bool _deepCleanPending;
         private bool _adminActive;
         private bool _switchingAdmin;
+        private AppSettings _settings;
 
         public MainForm()
         {
@@ -87,6 +89,8 @@ namespace PCBoost
 
             _memory = BoostEngine.GetMemoryInfo();
             _adminActive = AdminMode.IsElevated();
+            _settings = AppSettings.Load();
+            ProcessJanitor.SetExcludedNames(_settings.ExcludedProcesses);
 
             _titleLabel = MakeLabel("一键加速", 13.5f, FontStyle.Bold, Theme.TextPrimary,
                 R(64, 10, 150, 28), ContentAlignment.MiddleLeft);
@@ -124,6 +128,12 @@ namespace PCBoost
             _deepCleanButton.Bounds = R(264, 18, 94, 28);
             _deepCleanButton.TabIndex = 1;
             Controls.Add(_deepCleanButton);
+
+            _settingsButton = new SettingsButton();
+            _settingsButton.Bounds = R(214, 18, 44, 28);
+            _settingsButton.TabIndex = 6;
+            _settingsButton.Click += delegate { OpenSettings(); };
+            Controls.Add(_settingsButton);
 
             _adminToggle = new AdminToggle();
             _adminToggle.Bounds = R(24, 184, 164, 28);
@@ -645,6 +655,30 @@ namespace PCBoost
             Show();
             Activate();
             Invalidate();
+        }
+
+        private void OpenSettings()
+        {
+            if (_closing || _switchingAdmin) return;
+            using (SettingsForm dialog = new SettingsForm(_settings))
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK && dialog.Result != null)
+                {
+                    _settings = dialog.Result;
+                    try
+                    {
+                        _settings.Save();
+                    }
+                    catch
+                    {
+                        SetStatus("设置未能保存到磁盘", Theme.Warning);
+                        return;
+                    }
+                    ProcessJanitor.SetExcludedNames(_settings.ExcludedProcesses);
+                    SetStatus("设置已保存 · 排除 " + _settings.ExcludedProcesses.Count + " 个进程", Theme.Accent);
+                    _boostButton.Focus();
+                }
+            }
         }
 
         private void StartContinuousRun()

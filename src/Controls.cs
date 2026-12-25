@@ -755,6 +755,80 @@ namespace PCBoost
         }
     }
 
+    internal sealed class SettingsButton : Button
+    {
+        private readonly Font _font = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Bold, GraphicsUnit.Point);
+        private bool _hover;
+
+        public SettingsButton()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
+                     ControlStyles.SupportsTransparentBackColor, true);
+            AutoSize = false;
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            BackColor = Color.Transparent;
+            UseVisualStyleBackColor = false;
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            Text = "设置";
+            UseMnemonic = false;
+            AccessibleRole = AccessibleRole.PushButton;
+            AccessibleName = "设置";
+            AccessibleDescription = "打开设置：管理不关闭的进程排除名单和自动守护周期";
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _font.Dispose();
+            base.Dispose(disposing);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnEnabledChanged(EventArgs e) { _hover = false; Invalidate(); base.OnEnabledChanged(e); }
+
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            Graphics graphics = pevent.Graphics;
+            MainForm form = Parent as MainForm;
+            if (form != null) form.PaintBackdropFor(this, graphics);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            Color accent = Theme.Accent;
+            bool hot = _hover && Enabled;
+            RectangleF pill = new RectangleF(1f, 1f, Width - 2f, Height - 2f);
+            using (GraphicsPath path = Theme.RoundedRect(pill, pill.Height / 2f))
+            {
+                using (SolidBrush fill = new SolidBrush(Color.FromArgb(Enabled ? (hot ? 54 : 22) : 10, accent)))
+                    graphics.FillPath(fill, path);
+                using (Pen border = new Pen(Color.FromArgb(Enabled ? (hot ? 170 : 82) : 30, accent), 1f))
+                    graphics.DrawPath(border, path);
+                if (Focused && ShowFocusCues)
+                {
+                    RectangleF focusRect = new RectangleF(pill.X + 3f, pill.Y + 3f, pill.Width - 6f, pill.Height - 6f);
+                    using (GraphicsPath focusPath = Theme.RoundedRect(focusRect, focusRect.Height / 2f))
+                    using (Pen focusPen = new Pen(Color.FromArgb(210, accent), 1.2f))
+                    {
+                        focusPen.DashStyle = DashStyle.Dot;
+                        graphics.DrawPath(focusPen, focusPath);
+                    }
+                }
+            }
+            Color ink = Enabled ? Color.FromArgb(190, 235, 255) : Color.FromArgb(110, Theme.TextMuted);
+            using (StringFormat format = new StringFormat(StringFormatFlags.NoWrap))
+            using (SolidBrush textBrush = new SolidBrush(ink))
+            {
+                format.Alignment = StringAlignment.Center;
+                format.LineAlignment = StringAlignment.Center;
+                graphics.DrawString(Text, _font, textBrush, new RectangleF(0, 0, Width, Height), format);
+            }
+        }
+    }
+
     internal sealed class ProgressStrip : Control
     {
         private float _value;

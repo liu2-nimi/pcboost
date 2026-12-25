@@ -40,14 +40,19 @@ namespace PCBoost
         private bool _hotKeyRegistered;
         private MainForm _mainForm;
         private int _lastPercent;
+        private readonly int _periodicMinutes;
+        private long _nextPeriodicUtcTicks;
 
-        public AutoGuardContext(AutoBoostPolicy policy, int intervalMs, bool jsonEvents)
+        public AutoGuardContext(AutoBoostPolicy policy, int intervalMs, bool jsonEvents, int periodicMinutes)
         {
             if (policy == null) throw new ArgumentNullException("policy");
             if (intervalMs < 1000) throw new ArgumentOutOfRangeException("intervalMs");
+            if (periodicMinutes < 0 || periodicMinutes > 1440) throw new ArgumentOutOfRangeException("periodicMinutes");
             _policy = policy;
             _intervalMs = intervalMs;
             _jsonEvents = jsonEvents;
+            _periodicMinutes = periodicMinutes;
+            if (periodicMinutes > 0) _nextPeriodicUtcTicks = DateTime.UtcNow.AddMinutes(periodicMinutes).Ticks;
 
             _window = new GuardWindow(this);
             IntPtr created = _window.Handle; // creates the window and registers the hotkey
@@ -90,6 +95,7 @@ namespace PCBoost
                        ",\"consecutive\":" + _policy.RequiredConsecutive +
                        ",\"interval_ms\":" + intervalMs +
                        ",\"cooldown_s\":" + ((long)_policy.Cooldown.TotalSeconds).ToString(CultureInfo.InvariantCulture) +
+                       ",\"periodic_minutes\":" + periodicMinutes +
                        ",\"hotkey\":\"Ctrl+Alt+B\",\"hotkey_registered\":" + Bool(_hotKeyRegistered) + "}");
         }
 
@@ -100,7 +106,13 @@ namespace PCBoost
             try { memory = BoostEngine.GetMemoryInfo(); } catch { return; }
             _lastPercent = memory.UsedPercent;
             if (!_busy) _tray.Text = FormatTip(_lastPercent, "守护中");
-            if (_policy.Observe(memory.UsedPercent, DateTime.UtcNow)) TriggerBoost("auto");
+            DateTime now = DateTime.UtcNow;
+            if (_periodicMinutes > 0 && now.Ticks >= _nextPeriodicUtcTicks)
+            {
+                TriggerBoost("every");
+                return;
+            }
+            if (_policy.Observe(memory.UsedPercent, now)) TriggerBoost("auto");
         }
 
         private void TriggerFromHotKey()
@@ -112,6 +124,7 @@ namespace PCBoost
         {
             if (_busy || _exiting) return;
             _busy = true;
+            if (_periodicMinutes > 0) _nextPeriodicUtcTicks = DateTime.UtcNow.AddMinutes(_periodicMinutes).Ticks;
             _boostItem.Enabled = false;
             _tray.Text = FormatTip(_lastPercent, "正在加速…");
             WriteEvent("{\"event\":\"boost_started\",\"source\":\"" + source + "\"}");

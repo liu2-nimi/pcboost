@@ -359,6 +359,57 @@ namespace PCBoost.Tests
             }
         }
 
+        private static void RunSettingsAndExclusionChecks()
+        {
+            string settingsPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+                "settings-test-" + Guid.NewGuid().ToString("N") + ".ini");
+            try
+            {
+                List<string> parsed = AppSettings.ParseExclusions(
+                    " Douyin.exe, WeChat；notepad\nDOUYIN , bad/name, \"firefox\" ; ; ");
+                Check(parsed.Count == 4, "settings exclusions parsed into 4 names");
+                Check(parsed.Contains("douyin") && parsed.Contains("wechat") && parsed.Contains("firefox"),
+                    "settings exclusion names normalized");
+                Check(!parsed.Contains("bad/name"), "settings rejects path-like exclusion");
+                Check(AppSettings.ParseExclusions("douyin, DOUYIN.EXE").Count == 1,
+                    "settings exclusion duplicate removed");
+                Check(AppSettings.ParseExclusions(null).Count == 0, "settings null exclusions accepted");
+
+                AppSettings settings = new AppSettings();
+                settings.ExcludedProcesses.AddRange(new string[] { "douyin", "wechat" });
+                settings.PeriodicMinutes = 30;
+                settings.SaveTo(settingsPath);
+                Check(File.Exists(settingsPath), "settings file written");
+                AppSettings loaded = AppSettings.LoadFrom(settingsPath);
+                Check(loaded.ExcludedProcesses.Count == 2 && loaded.ExcludedProcesses.Contains("douyin") &&
+                    loaded.ExcludedProcesses.Contains("wechat"), "settings exclusions round trip");
+                Check(loaded.PeriodicMinutes == 30, "settings periodic minutes round trip");
+
+                ProcessJanitor.SetExcludedNames(loaded.ExcludedProcesses);
+                string appPath = "C:\\Apps\\helper.exe";
+                Check(!ProcessJanitor.IsEligibleForDeepClean("douyin", 5000, 100, 1, 1, true, true, appPath),
+                    "excluded name blocked in deep clean");
+                Check(!ProcessJanitor.IsEligibleForDeepCleanPlus("douyin", 5000, 100, 2, false, appPath),
+                    "excluded name blocked in deep clean Plus");
+                Check(!ProcessJanitor.IsEligibleForIdleClose("douyin", 5000, 100, 1, 1, true, false,
+                    TimeSpan.FromMinutes(45), 0, 100L * 1024L * 1024L), "excluded name blocked in idle close");
+                Check(ProcessJanitor.IsEligibleForDeepClean("notepad", 5000, 100, 1, 1, true, true, appPath),
+                    "non-excluded name still eligible");
+                Check(ProcessJanitor.GetExcludedNames().Length == 2, "exclusion list stored globally");
+                ProcessJanitor.SetExcludedNames(new string[0]);
+                Check(ProcessJanitor.GetExcludedNames().Length == 0, "exclusion list can be cleared");
+            }
+            catch (Exception exception)
+            {
+                Check(false, "settings checks exception: " + exception.Message);
+            }
+            finally
+            {
+                try { if (File.Exists(settingsPath)) File.Delete(settingsPath); } catch { }
+                try { ProcessJanitor.SetExcludedNames(new string[0]); } catch { }
+            }
+        }
+
         private static void RunAutoPolicyChecks()
         {
             DateTime t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -510,6 +561,7 @@ namespace PCBoost.Tests
                 RunDeepCleanProcessChecks();
                 RunAdminPlusChecks();
                 RunAutoPolicyChecks();
+                RunSettingsAndExclusionChecks();
             }
             catch (Exception exception)
             {

@@ -111,5 +111,9 @@ namespace PCBoost
         [DllImport("ntdll.dll")]
         internal static extern uint NtSetSystemInformation(int SystemInformationClass,
             IntPtr SystemInformation, int SystemInformationLength);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        internal static extern bool SetSystemFileCacheSize(IntPtr minimumFileCacheSize,
+            IntPtr maximumFileCacheSize, uint flags);
     }
 }
