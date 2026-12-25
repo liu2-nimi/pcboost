@@ -518,6 +518,7 @@ namespace PCBoost
             _continuousToggle.Enabled = false;
             SetStatus(desired ? "正在请求管理员授权…" : "正在切换回普通模式…", Theme.Accent);
             Invalidate();
+            Hide();
 
             bool toAdmin = desired;
             Thread worker = new Thread(delegate()
@@ -570,6 +571,8 @@ namespace PCBoost
                 _switchingAdmin = false;
             }
             UpdateAdminToggleAvailability();
+            Show();
+            Activate();
             Invalidate();
         }
 

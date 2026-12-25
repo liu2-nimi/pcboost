@@ -28,6 +28,62 @@ namespace PCBoost
         private const uint TOKEN_QUERY = 0x0008;
         private const uint SE_PRIVILEGE_ENABLED = 0x00000002;
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct STARTUPINFO
+        {
+            public int cb;
+            public string lpReserved;
+            public string lpDesktop;
+            public string lpTitle;
+            public int dwX;
+            public int dwY;
+            public int dwXSize;
+            public int dwYSize;
+            public int dwXCountChars;
+            public int dwYCountChars;
+            public int dwFillAttribute;
+            public int dwFlags;
+            public short wShowWindow;
+            public short cbReserved2;
+            public IntPtr lpReserved2;
+            public IntPtr hStdInput;
+            public IntPtr hStdOutput;
+            public IntPtr hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_INFORMATION
+        {
+            public IntPtr hProcess;
+            public IntPtr hThread;
+            public int dwProcessId;
+            public int dwThreadId;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetShellWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint access, bool inheritHandle, uint processId);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool DuplicateTokenEx(IntPtr existingToken, uint desiredAccess,
+            IntPtr tokenAttributes, int impersonationLevel, int tokenType, out IntPtr newToken);
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool CreateProcessWithTokenW(IntPtr token, uint logonFlags,
+            string applicationName, string commandLine, uint creationFlags, IntPtr environment,
+            string currentDirectory, ref STARTUPINFO startupInfo, out PROCESS_INFORMATION processInformation);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
         [StructLayout(LayoutKind.Sequential)]
         private struct LUID
         {
@@ -134,27 +190,69 @@ namespace PCBoost
             }
         }
 
-        // Runs through the already-running shell so the new instance gets a normal token.
+        // Launches a fresh process with the desktop shell's normal (non-elevated) token.
+        // Unlike "explorer.exe <exe>", this never opens a File Explorer window.
         public static bool TryRestartNormal(string executablePath, out int errorCode)
         {
             errorCode = 0;
+            IntPtr shellToken = IntPtr.Zero;
+            IntPtr normalToken = IntPtr.Zero;
+            IntPtr explorer = IntPtr.Zero;
+            IntPtr processHandle = IntPtr.Zero;
+            IntPtr threadHandle = IntPtr.Zero;
             try
             {
-                ProcessStartInfo start = new ProcessStartInfo("explorer.exe",
-                    "\"" + executablePath + "\"");
-                start.UseShellExecute = true;
-                Process.Start(start);
+                IntPtr shellWindow = GetShellWindow();
+                uint shellProcessId;
+                if (shellWindow == IntPtr.Zero || GetWindowThreadProcessId(shellWindow, out shellProcessId) == 0 || shellProcessId == 0)
+                {
+                    errorCode = -2;
+                    return false;
+                }
+                explorer = OpenProcess(0x1000, false, shellProcessId); // PROCESS_QUERY_LIMITED_INFORMATION
+                if (explorer == IntPtr.Zero)
+                {
+                    errorCode = Marshal.GetLastWin32Error();
+                    return false;
+                }
+                if (!OpenProcessToken(explorer, 0x0001 | 0x0002 | 0x0008, out shellToken))
+                {
+                    errorCode = Marshal.GetLastWin32Error();
+                    return false;
+                }
+                if (!DuplicateTokenEx(shellToken, 0x02000000, IntPtr.Zero, 2, 1, out normalToken))
+                {
+                    errorCode = Marshal.GetLastWin32Error();
+                    return false;
+                }
+                STARTUPINFO startup = new STARTUPINFO();
+                startup.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+                PROCESS_INFORMATION process;
+                string commandLine = "\"" + executablePath + "\"";
+                bool created = CreateProcessWithTokenW(normalToken, 0x00000001, executablePath,
+                    commandLine, 0x00000400, IntPtr.Zero, Path.GetDirectoryName(executablePath),
+                    ref startup, out process);
+                if (!created)
+                {
+                    errorCode = Marshal.GetLastWin32Error();
+                    return false;
+                }
+                processHandle = process.hProcess;
+                threadHandle = process.hThread;
                 return true;
-            }
-            catch (Win32Exception exception)
-            {
-                errorCode = exception.NativeErrorCode;
-                return false;
             }
             catch
             {
                 errorCode = -1;
                 return false;
+            }
+            finally
+            {
+                if (threadHandle != IntPtr.Zero) CloseHandle(threadHandle);
+                if (processHandle != IntPtr.Zero) CloseHandle(processHandle);
+                if (normalToken != IntPtr.Zero) CloseHandle(normalToken);
+                if (shellToken != IntPtr.Zero) CloseHandle(shellToken);
+                if (explorer != IntPtr.Zero) CloseHandle(explorer);
             }
         }
     }
